@@ -560,9 +560,11 @@ function wireControls() {
 //   the count badge, then at most two of `badges` (most important first; the rest go under «جزئیات»);
 //   `meta` (more of the line: who told it first), then the main button and the other actions (`menu`), all in sight.
 // badges, meta, main and menu are HTML already escaped by the caller.
-function cardShell({ title, url, ltr = false, count, badges = [], meta = "", main: mainButton = "", menu = [], body = "", details = "", className = "" }) {
+// side: a box beside the card's text, where a video card has its picture (a channel story's growth chart), also the
+// caller's own HTML. Without one the card is as it always was, with no wrapper.
+function cardShell({ title, url, ltr = false, count, badges = [], meta = "", main: mainButton = "", menu = [], body = "", details = "", className = "", side = "" }) {
   const shown = badges.filter(Boolean);
-  return `<article class="card ${className}">
+  return `<article class="card ${className}${side ? " with-poster" : ""}">${side ? `${side}<div>` : ""}
     <h3${ltr ? ` dir="ltr" lang="en"` : ""}>${url ? `<a href="${safeUrl(url)}" target="_blank" rel="noopener">${esc(title)}</a>` : esc(title)}</h3>
     <div class="meta">
       ${count}
@@ -575,7 +577,7 @@ function cardShell({ title, url, ltr = false, count, badges = [], meta = "", mai
     <details class="more"><summary>جزئیات</summary>${shown.length > 2 ? `<div class="meta">${shown.slice(2).join("")}</div>` : ""}${details}
       <div class="follow"><input type="text" aria-label="کلمه‌ای از این خبر برای دنبال کردن" placeholder="کلمه‌ای از این خبر، مثل نام یک شخص یا شرکت" />
         <button class="btn ghost small" type="button" data-follow title="سوژه‌هایی که این کلمه در تیترشان باشد برچسب می‌گیرند و هشدار می‌دهند">دنبال کن</button></div></details>
-  </article>`;
+  ${side ? "</div>" : ""}</article>`;
 }
 
 // «دنبال کن» under a story's «جزئیات»: the word joins «کلیدواژه‌های تحت نظر من» without a visit to the settings.
@@ -1641,12 +1643,15 @@ function stageBadge(r, now) {
   return stage ? `<span class="badge${stage === "fading" ? "" : " new"}" title="${SOCIAL_STAGES[stage].hint}">${SOCIAL_STAGES[stage].name}</span>` : "";
 }
 
-// The growth line (lib.js sparkPoints): the views of the naming post at each read. Decoration beside the numbers that
-// say the same, so it is hidden from a screen reader.
-const SPARK_W = 64, SPARK_H = 18;
-function sparkline(values) {
+// The growth chart (lib.js sparkPoints): the views of the naming post at each read, in a box where a video card has
+// its picture and of the same size, so the cards of a list line up. Every channel card has the box: one whose post
+// was read fewer than three times says so in it, since an empty frame would look like a chart that did not load.
+// Decoration beside the numbers that say the same, so it is hidden from a screen reader.
+const SPARK_W = 80, SPARK_H = 34;
+function sparkBox(values) {
   const points = sparkPoints(values, SPARK_W, SPARK_H);
-  return points ? `<svg class="spark" width="${SPARK_W}" height="${SPARK_H}" viewBox="0 0 ${SPARK_W} ${SPARK_H}" aria-hidden="true"><title>رشد بازدید در خوانش‌های اخیر</title><polyline points="${points}" /></svg>` : "";
+  return `<div class="poster chart" aria-hidden="true" title="${points ? "رشد بازدید پست اصلی این سوژه در خوانش‌های اخیر" : "نمودار رشد بعد از سه بار خوانده شدن پست ساخته می‌شود"}">${
+    points ? `<svg class="spark" width="${SPARK_W}" height="${SPARK_H}" viewBox="0 0 ${SPARK_W} ${SPARK_H}"><polyline points="${points}" /></svg>` : `<span>هنوز نمودار ندارد</span>`}</div>`;
 }
 
 // day: a row of «دیروز», where the sites that told a story are not counted (no «هنوز هیچ سایتی», no lead).
@@ -1676,7 +1681,8 @@ function socialCard(r, now, day = false) {
       topicName(r.topic) ? `<span class="badge topic" title="موضوع این سوژه">${esc(topicName(r.topic))}</span>` : "",
     ],
     meta: `<span>اول: ${esc(r.firstChannel || r.channel)}${r.leadMinutes > 0 ? ` · ${duration(r.leadMinutes)} زودتر از سایت‌ها` : ""}${r.views ? ` · ${fa(r.views)} بازدید` : ""}${
-      r.reactions ? ` · <span title="واکنش‌های زیر پست‌های این سوژه در کانال‌ها${r.reactionTop ? "؛ بیشترینش این است" : ""}">${fa(r.reactions)} واکنش${r.reactionTop ? ` ${esc(r.reactionTop)}` : ""}</span>` : ""} · ${ago(r.at, now)}</span>${sparkline(r.spark)}`,
+      r.reactions ? ` · <span title="واکنش‌های زیر پست‌های این سوژه در کانال‌ها${r.reactionTop ? "؛ بیشترینش این است" : ""}">${fa(r.reactions)} واکنش${r.reactionTop ? ` ${esc(r.reactionTop)}` : ""}</span>` : ""} · ${ago(r.at, now)}</span>`,
+    side: sparkBox(r.spark),
     // the team's actions only with the module: api/News/mark and the story prompts are the module's
     main: state?.access ? takeButton(story) : "",
     menu: [

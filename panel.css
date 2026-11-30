@@ -276,8 +276,11 @@ body:not(.page) .top img { margin-inline-end: auto }
 /* «شبکه‌های اجتماعی»: a source's heading over its cards, with «همه» */
 h4.part { margin: 14px 0 6px; font-size: 13px; display: flex; gap: 6px; align-items: baseline }
 h4.part a { font-weight: 400; margin-inline-start: auto }
-/* the growth line of a «شبکه‌های اجتماعی» card: left to right in time, whatever the page's direction */
+/* the growth chart of a «شبکه‌های اجتماعی» card: left to right in time, whatever the page's direction. It sits in a
+   box of a video picture's size (.poster.chart), so channel cards and video cards line up. */
 .spark { direction: ltr; flex: none; overflow: visible }
+.card.with-poster > .poster.chart { flex: none; width: 96px; height: 54px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; background: var(--bg) }
+.poster.chart span { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.5; padding: 0 6px }
 .spark polyline { fill: none; stroke: var(--brand); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round }
 /* a video card with Aparat's small picture beside its text */
 .card.with-poster { display: flex; gap: 10px; align-items: flex-start }
