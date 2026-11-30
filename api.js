@@ -116,6 +116,8 @@ async function newsPrefs() {
     topics: prefs.topics ?? [],
     notifyGap: prefs.notifyGap ?? true,
     notifyWatch: prefs.notifyWatch ?? true,
+    // «شبکه‌های اجتماعی» (background.js): off until the member asks for it, one more notification is one more to ignore
+    notifySocial: prefs.notifySocial ?? false,
     // stories nobody took after a while; unset = on for the subscription's owner, off for a member (background.js)
     notifyUnclaimed: prefs.notifyUnclaimed,
     // «ساعت سکوت»: hours 0-23 of this computer's clock between which nothing is notified (newsMuted); null = none

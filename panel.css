@@ -276,3 +276,10 @@ body:not(.page) .top img { margin-inline-end: auto }
 /* «شبکه‌های اجتماعی»: a source's heading over its cards, with «همه» */
 h4.part { margin: 14px 0 6px; font-size: 13px; display: flex; gap: 6px; align-items: baseline }
 h4.part a { font-weight: 400; margin-inline-start: auto }
+/* the growth line of a «شبکه‌های اجتماعی» card: left to right in time, whatever the page's direction */
+.spark { direction: ltr; flex: none; overflow: visible }
+.spark polyline { fill: none; stroke: var(--brand); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round }
+/* a video card with Aparat's small picture beside its text */
+.card.with-poster { display: flex; gap: 10px; align-items: flex-start }
+.card.with-poster > div { flex: 1; min-width: 0 }
+.poster img { display: block; width: 96px; height: 54px; object-fit: cover; border-radius: 8px; background: var(--line) }

@@ -241,3 +241,61 @@ function socialRows(data, prefs, mode, sort) {
     .sort((SOCIAL_SORTS[sort] ?? SOCIAL_SORTS.channels).by);
   return Object.fromEntries(Object.keys(SOCIAL_SOURCES).map((source) => [source, mine.filter((r) => r.source === source)]));
 }
+
+// A Telegram row of «شبکه‌های اجتماعی» as a story, for what the story cards know how to do with one: «من می‌نویسم» (the
+// row's id is its story's), «نوشتن با هوش مصنوعی», a notification's row. Its posts are the story's headlines.
+function socialStory(r) {
+  return {
+    id: r.id, title: r.title, sources: r.sites || 0, channels: r.channels, firstSource: r.firstChannel || r.channel, firstAt: r.firstAt, topic: r.topic,
+    trend: r.trend ?? null, watch: r.watch, watchWord: r.watchWord,
+    items: (r.posts ?? []).map((p) => ({ source: p.channel, domain: p.domain, title: p.title, url: p.url, at: p.at, telegram: true })),
+    ...("mark" in r ? { mark: r.mark } : {}),
+  };
+}
+
+// «فرصت چندرسانه‌ای»: a story the channels show with a video or a photo, for which no site has made one: either no
+// site told it at all, or the sites that did have no media item (mediaKind of their headlines, as «چندرسانه‌ای» reads
+// it). stories: the hot stories of the same period from one source up (api/News/topics), where a site's headlines
+// are; a row whose story is not among them is not called a chance, since nothing is known of its sites.
+function socialChance(rows, stories) {
+  const byId = new Map((stories ?? []).map((s) => [String(s.id), s]));
+  return rows.map((r) => {
+    if (r.source !== "telegram" || r.kind === "text") return r;
+    const sites = (byId.get(String(r.id))?.items ?? []).filter((i) => !i.telegram);
+    const chance = !r.sites || (sites.length > 0 && !sites.some((i) => mediaKind(i)));
+    return chance ? { ...r, chance: true } : r;
+  });
+}
+
+// A row's headline and its posts', folded, for the list's search box.
+function socialMatches(r, foldedQuery) {
+  return [r.title, r.channel, ...(r.posts ?? []).map((p) => p.title)].some((t) => newsFold(t ?? "").includes(foldedQuery));
+}
+
+// The growth line of a card: the views at each read as the points of an SVG polyline in a w by h box, the first read at
+// the left (the page is RTL, the line is not: time runs left to right as on every chart). "" under two points.
+function sparkPoints(values, w, h) {
+  if (!Array.isArray(values) || values.length < 2) return "";
+  const min = Math.min(...values), span = Math.max(...values) - min || 1;
+  return values.map((v, i) => `${((i * w) / (values.length - 1)).toFixed(1)},${(h - 1 - ((v - min) * (h - 2)) / span).toFixed(1)}`).join(" ");
+}
+
+// «هشدار شبکه‌های اجتماعی» (background.js, prefs.notifySocial): what is worth a notification in an api/News/social
+// answer. A story SOCIAL_HOT_CHANNELS channels told, with media or in text, and no site yet; and a video of Aparat or
+// YouTube with a watched word (a watched Telegram story is told by the watched-word alert already). Each has a key the
+// background remembers it by, and an id for the notification's row.
+const SOCIAL_HOT_CHANNELS = 3;
+function socialAlerts(data, prefs) {
+  const media = socialRows(data, prefs, "media", "channels"), plain = socialRows(data, prefs, "plain", "channels");
+  const hot = [...media.telegram, ...plain.telegram].filter((r) => r.channels >= SOCIAL_HOT_CHANNELS && !r.sites).map((r) => ({ ...r, key: `s:${r.id}` }));
+  const videos = [...media.aparat, ...media.youtube].filter((r) => r.watch).map((r) => ({ ...r, key: `v:${r.url}`, id: r.url, items: [{ url: r.url }] }));
+  const keys = new Set();
+  // a story's media side and its text side are one story
+  return [...hot, ...videos].filter((r) => !keys.has(r.key) && keys.add(r.key));
+}
+
+// «دیروز» as text for the newsroom's group: the day and the ten stories of each list, each with its channels and link.
+function socialDigest(day, dayName) {
+  const part = (name, rows) => (rows?.length ? `${name}:\n${rows.map((r, i) => `${fa(i + 1)}. ${r.title} (${fa(r.channels)} کانال، ${fa(r.views)} بازدید)\n   ${r.url}`).join("\n")}` : "");
+  return [`شبکه‌های اجتماعی، ${dayName}`, part("چندرسانه‌ای", day.media), part("عادی", day.plain)].filter(Boolean).join("\n\n");
+}

@@ -112,6 +112,38 @@ assert.strictEqual(desk.youtube[0].watchWord, "دلار");
 assert.strictEqual(socialIds(api.socialRows(social, prefs(), "media", "channels")), "telegram: aparat: youtube:قیمت ");
 assert.deepStrictEqual([api.clock(42), api.clock(605), api.clock(3753)], ["۰:۴۲", "۱۰:۰۵", "۱:۰۲:۳۳"]);
 
+// a row as a story, for «من می‌نویسم» and the prompt: its id, its posts as headlines, the mark only when the server sent one
+const asStory = api.socialStory({ ...social.media[0], source: "telegram", firstChannel: "t.me/b", mark: null });
+assert.deepStrictEqual([asStory.id, asStory.channels, asStory.sources, asStory.firstSource, asStory.items.length, asStory.items[0].telegram, "mark" in asStory],
+  [1, 2, 0, "t.me/b", 2, true, true]);
+assert.strictEqual("mark" in api.socialStory({ ...social.media[0], source: "telegram" }), false);
+
+// «فرصت چندرسانه‌ای»: no site told it (1), or the sites that did made no media (2 with text headlines); not when a site
+// has a video, when nothing is known of its sites, or for a video of Aparat
+const mediaRows = api.socialRows(social, free(), "media", "channels");
+const site = (title, url = "https://a.ir/news/1") => ({ title, url, domain: "a.ir", source: "الف" });
+const chanceIds = (stories) => api.socialChance([...mediaRows.telegram, ...mediaRows.aparat], stories).filter((r) => r.chance).map((r) => r.id).join();
+assert.strictEqual(chanceIds([{ id: 2, items: [site("گل دیدنی دقیقه نود")] }]), "1,2");
+assert.strictEqual(chanceIds([{ id: 2, items: [site("فیلم/ گل دیدنی دقیقه نود")] }]), "1");
+assert.strictEqual(chanceIds([{ id: 2, items: [{ ...site("گل"), telegram: true }] }]), "1");
+assert.strictEqual(chanceIds([]), "1");
+
+// the search box: a headline, a post's headline or the channel, folded
+assert.deepStrictEqual([api.socialMatches(mediaRows.telegram[0], api.newsFold("فيلم")), api.socialMatches(mediaRows.telegram[0], api.newsFold("دلار"))], [true, false]);
+
+// the growth line: the first read at the left and the bottom, the highest at the top; nothing to draw under two reads
+assert.strictEqual(api.sparkPoints([100, 300, 200], 60, 20), "0.0,19.0 30.0,1.0 60.0,10.0");
+assert.deepStrictEqual([api.sparkPoints([5], 60, 20), api.sparkPoints(null, 60, 20), api.sparkPoints([7, 7], 60, 20)], ["", "", "0.0,19.0 60.0,19.0"]);
+
+// «هشدار شبکه‌های اجتماعی»: three channels and no site, once a story; a video with a watched word; nothing else
+const alertData = { ...social, plain: [{ ...social.plain[0], sites: 0 }, { ...social.plain[0], id: 9, channels: 2, sites: 0 }], media: [{ ...social.media[0], id: 3, channels: 3 }, social.media[1]] };
+assert.strictEqual(api.socialAlerts(alertData, free({ watch: ["دلار"] })).map((r) => r.key).join(), "s:3,v:https://www.youtube.com/watch?v=x");
+assert.strictEqual(api.socialAlerts(social, free()).length, 0);
+
+// «کپی خلاصه دیروز»: the day, then each list with its rank, channels and link; an empty list is left out
+const digest = api.socialDigest({ media: mediaRows.telegram, plain: [] }, "شنبه ۸ آذر");
+assert.ok(digest.startsWith("شبکه‌های اجتماعی، شنبه ۸ آذر\n\nچندرسانه‌ای:\n۱. لحظه زلزله (۲ کانال، ۹۰۰ بازدید)\n   https://t.me/a/1") && !digest.includes("عادی"));
+
 // «مقایسه با رسانه‌های دیگر»: a site once per story, first = the earliest site (not the channel ahead of it), the team's
 // sites one row whose covered is the server's ours, and no «first» for a team whose headlines are in no story
 const told = (domain, more) => ({ source: domain, domain, ...more });
