@@ -597,10 +597,14 @@ async function muteSource(domain, name) {
     show(tab);
   });
 }
-async function followWord(input) {
+function followWord(input) {
   const word = input.value.trim();
   if (!word) return input.focus();
   input.value = "";
+  return followText(word);
+}
+// the word itself, for a button that already knows it («دنبال کن» on a line of «کلمه‌های روز»)
+async function followText(word) {
   const prefs = await newsPrefs();
   // followed before: its «برگردان» would take away a word this click did not add
   if (prefs.watch.some((w) => newsFold(w) === newsFold(word))) return toast(`«${word}» را از قبل دنبال می‌کنید.`);
@@ -1616,9 +1620,12 @@ async function showTelegram(id) {
     (stories.length ? stories.map((s) => storyCard(s, res.data.now)).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت سوژه‌ای فقط در تلگرام نیست.")}</div>`);
 }
 
-// «شبکه‌های اجتماعی» (free): what spreads on the social networks (lib.js socialRows), in three views.
+// «شبکه‌های اجتماعی» (free): what spreads on the social networks (lib.js socialRows), in four views.
 //   «چندرسانه‌ای»: the stories the channels told with a video or a photo, and Aparat's and YouTube's videos;
-//   «عادی»: the stories the channels told in text; «دیروز»: yesterday's ten of each (api/News/social/day).
+//   «عادی»: the stories the channels told in text; «کلمه‌های روز»: the phrases rising in the channels;
+//   «دیروز»: yesterday's ten of each list and which channels were first (api/News/social/day).
+// Everything the server sends goes into the page through esc and safeUrl; a bar's text and a badge's hint are this
+// file's own words.
 // A channel story is a story card (cardShell): one a story, with how many channels told it, who was first, how fast its
 // views grow and its growth line; for a team also «من می‌نویسم» and «نوشتن با هوش مصنوعی», since the row's id is its
 // story's. With every source on the page each shows its first SOCIAL_SHOWN; one source alone shows up to SOCIAL_MAX.
@@ -1709,13 +1716,15 @@ const socialExportRow = (r, day = false, now = null) => [r.title, SOCIAL_SOURCES
 async function showSocial(id) {
   const prefs = await newsPrefs();
   const mode = socialMode;
-  const options = (list, current) => Object.entries(list).map(([key, name]) => `<option value="${key}" ${key === current ? "selected" : ""}>${name.name ?? name}</option>`).join("");
+  // names: { key: label }
+  const options = (names, current) => Object.entries(names).map(([key, name]) => `<option value="${key}" ${key === current ? "selected" : ""}>${name}</option>`).join("");
+  const sortNames = Object.fromEntries(Object.entries(SOCIAL_SORTS).map(([key, sort]) => [key, sort.name]));
   const again = () => show("social");
   const lists = mode === "media" || mode === "plain";
   modeBar({ media: "چندرسانه‌ای", plain: "عادی", words: "کلمه‌های روز", day: "دیروز" }, mode, (v) => { socialMode = v; again(); },
     // «دیروز» is one day and one order, and the words have their own order: only the two lists are sorted here
     (mode === "day" ? "" : hoursHtml(prefs))
-    + (lists ? `<label>ترتیب <select id="ssort">${options(SOCIAL_SORTS, socialSort)}</select></label>` : "")
+    + (lists ? `<label>ترتیب <select id="ssort">${options(sortNames, socialSort)}</select></label>` : "")
     + (mode === "media" ? `<label>منبع <select id="ssource"><option value="">همه</option>${options(SOCIAL_SOURCES, socialSource)}</select></label>
       <label title="ویدئوهای زیر یک دقیقه، مناسب ریلز و شورتز. ویدئویی که مدتش معلوم نیست نمی‌آید."><input type="checkbox" id="sshort" ${socialShortOnly ? "checked" : ""}/> فقط کوتاه</label>` : "")
     // the sites' headlines are the module's (api/News/topics): without it a chance cannot be told
@@ -1779,11 +1788,19 @@ async function showSocial(id) {
 
 // «سهم موضوع‌ها» over a list: how many of its rows are of each topic, closed until asked for. Nothing under two topics.
 function topicShares(rows) {
-  const shares = socialTopicShares(rows).map((s) => ({ ...s, name: s.key ? topicName(s.key) ?? s.key : "بدون موضوع" }));
+  const shares = socialTopicShares(rows);
   if (shares.length < 2) return "";
-  return `<details class="more shares"><summary>سهم موضوع‌ها</summary><div class="bars">${shares.map((s) => `<div class="bar-row">
-    <span class="bar-label">${esc(s.name)}</span><span class="bar"><i style="width:${Math.max(4, Math.round((100 * s.count) / shares[0].count))}%"></i></span>
-    <span class="bar-val">${fa(s.count)} از ${fa(rows.length)}</span></div>`).join("")}</div></details>`;
+  return `<details class="more shares"><summary>سهم موضوع‌ها</summary>${plainBars(shares.map((s) =>
+    ({ label: s.key ? topicName(s.key) ?? s.key : "بدون موضوع", value: s.count, text: `${fa(s.count)} از ${fa(rows.length)}` })))}</details>`;
+}
+
+// Bars whose labels are names, not links (bars() is for rows that open something). rows: [{ label, value, text }];
+// label is escaped here, text is the caller's own words and numbers.
+function plainBars(rows) {
+  const max = Math.max(...rows.map((r) => r.value || 0), 1);
+  return `<div class="bars">${rows.map((r) => `<div class="bar-row"><span class="bar-label" title="${esc(r.label)}">${esc(r.label)}</span>
+    <span class="bar"><i style="width:${Math.max(4, Math.round((100 * (r.value || 0)) / max))}%"></i></span>
+    <span class="bar-val">${r.text}</span></div>`).join("")}</div>`;
 }
 
 // «کلمه‌های روز»: the phrases (one to three words, a name whole) whose use in the channels jumped in the period (the
@@ -1825,10 +1842,7 @@ async function showSocialWords(id, prefs, list) {
     }
     const follow = e.target.closest("button[data-watchword]");
     if (!follow) return;
-    // followWord takes the box of a card's «دنبال کن»: the word goes in one made for it
-    const box = document.createElement("input");
-    box.value = follow.dataset.watchword;
-    followWord(box);
+    followText(follow.dataset.watchword);
     follow.remove();
   };
   render();
@@ -1846,10 +1860,8 @@ async function showSocialDay(id, prefs, list) {
     // which channel told the stories several channels told, first (the server's count, without the user's muted channels)
     channels: (res.data.channels ?? []).filter((c) => !prefs.muted.includes(String(c.domain).toLowerCase())) };
   const ranking = day.channels.length > 1 ? `<h4 class="part">کدام کانال زودتر گفت</h4>
-    <section class="card"><p class="muted" style="margin:0 0 6px">از سوژه‌هایی که دیروز دست‌کم دو کانال گفتند: هر کانال چند بار اولین بود.</p><div class="bars">${
-      day.channels.map((c) => `<div class="bar-row"><span class="bar-label" title="${esc(c.channel)}">${esc(c.channel)}</span>
-        <span class="bar"><i style="width:${Math.max(4, Math.round((100 * c.first) / Math.max(1, day.channels[0].first)))}%"></i></span>
-        <span class="bar-val">${fa(c.first)} بار اول از ${fa(c.stories)} سوژه</span></div>`).join("")}</div></section>` : "";
+    <section class="card"><p class="muted" style="margin:0 0 6px">از سوژه‌هایی که دیروز دست‌کم دو کانال گفتند: هر کانال چند بار اولین بود.</p>${
+      plainBars(day.channels.map((c) => ({ label: c.channel, value: c.first, text: `${fa(c.first)} بار اول از ${fa(c.stories)} سوژه` })))}</section>` : "";
   const dayName = new Date(res.data.day).toLocaleDateString("fa-IR", { weekday: "long", day: "numeric", month: "long" });
   const render = () => {
     const q = newsFold(socialQuery);
