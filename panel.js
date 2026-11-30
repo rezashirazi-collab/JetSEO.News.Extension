@@ -1624,7 +1624,15 @@ async function showTelegram(id) {
 // story's. With every source on the page each shows its first SOCIAL_SHOWN; one source alone shows up to SOCIAL_MAX.
 // The period is the channel posts'; Aparat's home rows and YouTube's two days have their own.
 const SOCIAL_SHOWN = 12, SOCIAL_MAX = 60;
-let socialMode = "media", socialSort = "channels", socialSource = "", socialQuery = "", socialChanceOnly = false;
+let socialMode = "media", socialSort = "channels", socialSource = "", socialQuery = "", socialChanceOnly = false, socialShortOnly = false;
+
+// «کوتاه» beside a video's length (lib.js socialShort)
+const shortBadge = (r) => (socialShort(r) ? `<span class="badge new" title="زیر یک دقیقه: مناسب ریلز و شورتز">کوتاه</span>` : "");
+// a channel story's stage (lib.js socialStage): a falling one is plain, the others stand out
+function stageBadge(r, now) {
+  const stage = socialStage(r, now);
+  return stage ? `<span class="badge${stage === "fading" ? "" : " new"}" title="${SOCIAL_STAGES[stage].hint}">${SOCIAL_STAGES[stage].name}</span>` : "";
+}
 
 // The growth line (lib.js sparkPoints): the views of the naming post at each read. Decoration beside the numbers that
 // say the same, so it is hidden from a screen reader.
@@ -1644,11 +1652,13 @@ function socialCard(r, now, day = false) {
       p.views ? ` · ${fa(p.views)} بازدید` : ""}${p.perHour ? ` · ${fa(p.perHour)} در ساعت` : ""} · ${ago(p.at, now)} · <a href="#" data-mute="${esc(p.domain)}" data-name="${esc(p.channel)}" title="پست‌های این کانال دیگر در فهرست‌های شما نمی‌آید؛ در «تنظیمات» برمی‌گردد">نشان نده</a></span></li>`).join("");
   return cardShell({
     title: r.title, url: r.url,
-    count: (media ? `<span class="badge media" title="این سوژه در کانال‌ها با ویدئو یا عکس آمده است">${MEDIA_KINDS[r.kind]}${r.duration ? ` ${clock(r.duration)}` : ""}</span>` : "")
+    count: (media ? `<span class="badge media" title="این سوژه در کانال‌ها با ویدئو یا عکس آمده است">${MEDIA_KINDS[r.kind]}${r.duration ? ` ${clock(r.duration)}` : ""}</span>${shortBadge(r)}` : "")
       + `<span class="badge${r.channels > 1 ? " late" : ""}" title="این تعداد کانال همین سوژه را ${media ? "با ویدئو یا عکس گذاشته‌اند" : "نوشته‌اند"}">${r.channels > 1 ? "در " : ""}${fa(r.channels)} کانال</span>`,
     badges: [
       state?.access ? takenBadge(story, now) : "",
       r.watch ? watchBadge(r) : "",
+      // yesterday's stories are over: no stage
+      day ? "" : stageBadge(r, now),
       r.chance ? `<span class="badge ok" title="کانال‌ها برای این سوژه ویدئو یا عکس گذاشته‌اند و هیچ سایتی هنوز چندرسانه‌ای آن را کار نکرده است">فرصت چندرسانه‌ای</span>` : "",
       r.trend ? `<span class="badge trend" title="این سوژه هم در کانال‌ها بالا آمده و هم مردم همین حالا آن را در ${esc(r.trend.source)} جستجو می‌کنند">چند منبع · ترند ${esc(r.trend.source)}: ${esc(r.trend.text)}</span>` : "",
       day ? "" : r.sites ? `<span class="badge" title="سایت‌های خبری که در همین چند ساعت این سوژه را گفته‌اند">${fa(r.sites)} سایت هم گفته‌اند</span>`
@@ -1658,7 +1668,8 @@ function socialCard(r, now, day = false) {
       !day && r.perHour ? `<span class="badge" title="بازدیدی که بین دو خوانش آخر، در هر ساعت گرفته است">${fa(r.perHour)} بازدید در ساعت</span>` : "",
       topicName(r.topic) ? `<span class="badge topic" title="موضوع این سوژه">${esc(topicName(r.topic))}</span>` : "",
     ],
-    meta: `<span>اول: ${esc(r.firstChannel || r.channel)}${r.leadMinutes > 0 ? ` · ${duration(r.leadMinutes)} زودتر از سایت‌ها` : ""}${r.views ? ` · ${fa(r.views)} بازدید` : ""} · ${ago(r.at, now)}</span>${sparkline(r.spark)}`,
+    meta: `<span>اول: ${esc(r.firstChannel || r.channel)}${r.leadMinutes > 0 ? ` · ${duration(r.leadMinutes)} زودتر از سایت‌ها` : ""}${r.views ? ` · ${fa(r.views)} بازدید` : ""}${
+      r.reactions ? ` · <span title="واکنش‌های زیر پست‌های این سوژه در کانال‌ها${r.reactionTop ? "؛ بیشترینش این است" : ""}">${fa(r.reactions)} واکنش${r.reactionTop ? ` ${esc(r.reactionTop)}` : ""}</span>` : ""} · ${ago(r.at, now)}</span>${sparkline(r.spark)}`,
     // the team's actions only with the module: api/News/mark and the story prompts are the module's
     main: state?.access ? takeButton(story) : "",
     menu: [
@@ -1677,7 +1688,7 @@ function videoCard(r, now) {
   return `<article class="card${r.poster ? " with-poster" : ""}">
     ${r.poster ? `<a class="poster" href="${safeUrl(r.url)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="${safeUrl(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="96" height="54" /></a>` : ""}
     <div><h3><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></h3>
-    <div class="meta"><span class="badge media" title="ویدئو">${MEDIA_KINDS.video}${r.duration ? ` ${clock(r.duration)}` : ""}</span>
+    <div class="meta"><span class="badge media" title="ویدئو">${MEDIA_KINDS.video}${r.duration ? ` ${clock(r.duration)}` : ""}</span>${shortBadge(r)}
       <span class="badge tg" title="جایی که این ویدئو منتشر شده است">${SOCIAL_SOURCES[r.source]}</span>
       ${r.perHour ? `<span class="badge" title="میانگین بازدید در هر ساعت، از زمان انتشار">${fa(r.perHour)} بازدید در ساعت</span>` : ""}
       ${r.section ? `<span class="badge trend" title="${youtube ? "این ویدئو برای یکی از جستجوهای داغ امروز گوگل پیدا شده است" : "ردیفی از صفحه اول آپارات که این ویدئو در آن است"}">${youtube ? "ترند گوگل: " : ""}${esc(r.section)}</span>` : ""}
@@ -1688,28 +1699,37 @@ function videoCard(r, now) {
   </article>`;
 }
 
-const SOCIAL_EXPORT = ["عنوان", "منبع", "نوع", "کانال", "اولین کانال", "تعداد کانال", "تعداد سایت", "بازدید", "بازدید در ساعت", "برابر معمول کانال", "مدت (ثانیه)", "موضوع", "برچسب‌ها", "زمان", "لینک"];
-const socialExportRow = (r, day = false) => [r.title, SOCIAL_SOURCES[r.source], r.kind === "text" ? "متن" : MEDIA_KINDS[r.kind], r.channel, r.firstChannel ?? "",
+const SOCIAL_EXPORT = ["عنوان", "منبع", "نوع", "کانال", "اولین کانال", "تعداد کانال", "تعداد سایت", "بازدید", "بازدید در ساعت", "برابر معمول کانال", "مدت (ثانیه)", "موضوع", "برچسب‌ها", "زمان", "لینک", "مرحله", "واکنش"];
+// now: the server's clock, for a row's stage; without it (and for «دیروز») the stage is left empty
+const socialExportRow = (r, day = false, now = null) => [r.title, SOCIAL_SOURCES[r.source], r.kind === "text" ? "متن" : MEDIA_KINDS[r.kind], r.channel, r.firstChannel ?? "",
   r.source === "telegram" ? r.channels : "", r.source === "telegram" && !day ? r.sites : "", r.views, r.perHour ?? "", r.relative ?? "", r.duration ?? "", topicName(r.topic) ?? "",
-  [r.watch ? watchText(r) : "", r.chance ? "فرصت چندرسانه‌ای" : "", r.trend ? `ترند ${r.trend.source}: ${r.trend.text}` : "", r.section ?? ""].filter(Boolean).join("، "), csvTime(r.at), r.url];
+  [r.watch ? watchText(r) : "", r.chance ? "فرصت چندرسانه‌ای" : "", r.trend ? `ترند ${r.trend.source}: ${r.trend.text}` : "", r.section ?? "", socialShort(r) ? "کوتاه" : ""].filter(Boolean).join("، "), csvTime(r.at), r.url,
+  SOCIAL_STAGES[!day && now ? socialStage(r, now) : null]?.name ?? "", r.reactions ?? ""];
 
 async function showSocial(id) {
   const prefs = await newsPrefs();
   const mode = socialMode;
   const options = (list, current) => Object.entries(list).map(([key, name]) => `<option value="${key}" ${key === current ? "selected" : ""}>${name.name ?? name}</option>`).join("");
   const again = () => show("social");
-  modeBar({ media: "چندرسانه‌ای", plain: "عادی", day: "دیروز" }, mode, (v) => { socialMode = v; again(); },
-    // «دیروز» is one day and one order: only the search box is over it
-    (mode === "day" ? "" : hoursHtml(prefs) + `<label>ترتیب <select id="ssort">${options(SOCIAL_SORTS, socialSort)}</select></label>`)
-    + (mode === "media" ? `<label>منبع <select id="ssource"><option value="">همه</option>${options(SOCIAL_SOURCES, socialSource)}</select></label>` : "")
+  const lists = mode === "media" || mode === "plain";
+  modeBar({ media: "چندرسانه‌ای", plain: "عادی", words: "کلمه‌های روز", day: "دیروز" }, mode, (v) => { socialMode = v; again(); },
+    // «دیروز» is one day and one order, and the words have their own order: only the two lists are sorted here
+    (mode === "day" ? "" : hoursHtml(prefs))
+    + (lists ? `<label>ترتیب <select id="ssort">${options(SOCIAL_SORTS, socialSort)}</select></label>` : "")
+    + (mode === "media" ? `<label>منبع <select id="ssource"><option value="">همه</option>${options(SOCIAL_SOURCES, socialSource)}</select></label>
+      <label title="ویدئوهای زیر یک دقیقه، مناسب ریلز و شورتز. ویدئویی که مدتش معلوم نیست نمی‌آید."><input type="checkbox" id="sshort" ${socialShortOnly ? "checked" : ""}/> فقط کوتاه</label>` : "")
     // the sites' headlines are the module's (api/News/topics): without it a chance cannot be told
     + (mode === "media" && state?.access ? `<label title="سوژه‌هایی که کانال‌ها با ویدئو یا عکس گذاشته‌اند و هیچ سایتی هنوز چندرسانه‌ای آن را کار نکرده است"><input type="checkbox" id="schance" ${socialChanceOnly ? "checked" : ""}/> فقط فرصت‌ها</label>` : "")
     + `<input id="sq" type="search" placeholder="جستجو در تیترها" aria-label="جستجو در تیترها" value="${esc(socialQuery)}" style="flex:1;min-width:100px" />`);
   const list = document.getElementById("list");
   if (mode === "day") return showSocialDay(id, prefs, list);
   wireHours("social");
+  if (mode === "words") return showSocialWords(id, prefs, list);
   document.getElementById("ssort").onchange = (e) => { socialSort = e.target.value; again(); };
-  if (mode === "media") document.getElementById("ssource").onchange = (e) => { socialSource = e.target.value; again(); };
+  if (mode === "media") {
+    document.getElementById("ssource").onchange = (e) => { socialSource = e.target.value; again(); };
+    document.getElementById("sshort").onchange = (e) => { socialShortOnly = e.target.checked; again(); };
+  }
   const chanceBox = document.getElementById("schance");
   if (chanceBox) chanceBox.onchange = (e) => { socialChanceOnly = e.target.checked; again(); };
   // the user's own topics, as over the hot stories (kept for both lists)
@@ -1727,23 +1747,24 @@ async function showSocial(id) {
   if (hot?.status === 200) rows.telegram = socialChance(rows.telegram, hot.data.stories);
   const sources = mode === "plain" ? ["telegram"] : socialSource ? [socialSource] : Object.keys(SOCIAL_SOURCES);
   const intro = mode === "media"
-    ? "آنچه در شبکه‌های اجتماعی با ویدئو یا عکس دست‌به‌دست می‌شود: سوژه‌های کانال‌ها (هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گذاشته‌اند)، ویدئوهای صفحه اول آپارات و ویدئوهای فارسی یوتیوب برای ترندهای امروز گوگل."
+    ? "آنچه در شبکه‌های اجتماعی با ویدئو یا عکس دست‌به‌دست می‌شود: سوژه‌های کانال‌ها (هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گذاشته‌اند)، ویدئوهای صفحه اول آپارات و ویدئوهای یوتیوب (کانال‌های منتخب، و ویدئوهای فارسی برای ترندهای امروز گوگل)."
     : "سوژه‌هایی که کانال‌ها به صورت متن نوشته‌اند: هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گفته‌اند و سرعت بالا رفتن بازدیدش.";
   const empty = mode === "media" ? "در این چند ساعت ویدئو یا عکسی از شبکه‌های اجتماعی خوانده نشده است." : "در این چند ساعت پست متنی از کانال‌ها خوانده نشده است.";
   // the search box draws again from what is here: any part of a headline or of a post's, folded as the filters
   const render = () => {
     const q = newsFold(socialQuery);
-    const keep = (r) => (!q || socialMatches(r, q)) && (!socialChanceOnly || !chances || r.chance);
+    const short = mode === "media" && socialShortOnly;
+    const keep = (r) => (!q || socialMatches(r, q)) && (!socialChanceOnly || !chances || r.chance) && (!short || socialShort(r));
     const parts = sources.map((source) => {
       const all = rows[source].filter(keep);
       return { source, all, shown: all.slice(0, sources.length > 1 ? SOCIAL_SHOWN : SOCIAL_MAX) };
     }).filter((p) => p.all.length);
-    setExport(`شبکه‌های اجتماعی ${mode === "media" ? "چندرسانه‌ای" : "عادی"}`, SOCIAL_EXPORT, parts.flatMap((p) => p.shown).map((r) => socialExportRow(r)));
-    list.innerHTML = staleNote(res.data) + `<p class="muted">${intro}</p>` + (parts.length ? parts.map((p) =>
+    setExport(`شبکه‌های اجتماعی ${mode === "media" ? "چندرسانه‌ای" : "عادی"}`, SOCIAL_EXPORT, parts.flatMap((p) => p.shown).map((r) => socialExportRow(r, false, now)));
+    list.innerHTML = staleNote(res.data) + `<p class="muted">${intro}</p>` + topicShares(parts.flatMap((p) => p.all)) + (parts.length ? parts.map((p) =>
       (sources.length > 1 ? `<h4 class="part">${SOCIAL_SOURCES[p.source]} <span class="muted">${fa(p.all.length)}</span>${
         p.all.length > p.shown.length ? ` <a href="#" data-source="${p.source}">همه</a>` : ""}</h4>` : "")
       + p.shown.map((r) => socialCard(r, now)).join("")).join("")
-      : `<div class="empty">${q || socialChanceOnly ? "با این جستجو و فیلتر چیزی در فهرست نیست." : emptyText(prefs, empty)}</div>`);
+      : `<div class="empty">${q || socialChanceOnly || short ? "با این جستجو و فیلتر چیزی در فهرست نیست." : emptyText(prefs, empty)}</div>`);
   };
   document.getElementById("sq").oninput = (e) => { socialQuery = e.target.value; render(); };
   list.onclick = (e) => {
@@ -1756,6 +1777,63 @@ async function showSocial(id) {
   render();
 }
 
+// «سهم موضوع‌ها» over a list: how many of its rows are of each topic, closed until asked for. Nothing under two topics.
+function topicShares(rows) {
+  const shares = socialTopicShares(rows).map((s) => ({ ...s, name: s.key ? topicName(s.key) ?? s.key : "بدون موضوع" }));
+  if (shares.length < 2) return "";
+  return `<details class="more shares"><summary>سهم موضوع‌ها</summary><div class="bars">${shares.map((s) => `<div class="bar-row">
+    <span class="bar-label">${esc(s.name)}</span><span class="bar"><i style="width:${Math.max(4, Math.round((100 * s.count) / shares[0].count))}%"></i></span>
+    <span class="bar-val">${fa(s.count)} از ${fa(rows.length)}</span></div>`).join("")}</div></details>`;
+}
+
+// «کلمه‌های روز»: the phrases (one to three words, a name whole) whose use in the channels jumped in the period (the
+// server's Rising), each written as its most viewed post writes it and with
+// the most viewed post that has it. «سوژه‌هایش» looks for the word in «عادی»; «دنبال کن» adds it to the watched words.
+async function showSocialWords(id, prefs, list) {
+  const res = await newsApi(`social?hours=${prefs.hours}`);
+  if (id !== loadId) return;
+  if (res.status === 401) return signedOut();
+  if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
+  const words = socialWords(res.data, prefs);
+  const render = () => {
+    const q = newsFold(socialQuery);
+    const shown = q ? words.filter((w) => newsFold(`${w.text} ${w.title}`).includes(q)) : words;
+    setExport("کلمه‌های روز", ["کلمه", "تعداد کانال", "تعداد پست", "برابر معمول", "پربازدیدترین پست", "لینک"], shown.map((w) => [w.text, w.channels, w.posts, w.ratio, w.title, w.url]));
+    list.innerHTML = staleNote(res.data) + `<p class="muted">کلمه‌ها و نام‌هایی که در این چند ساعت ناگهان در کانال‌ها زیاد شده‌اند، در مقایسه با دو روز قبلش. هر سطر یک عبارت کامل است (تا سه کلمه)، همان‌طور که در پربازدیدترین پستش آمده.</p>`
+      + (shown.length ? shown.map((w) => `<article class="card">
+        <h3><a href="${newsUrl(w.text)}" target="_blank" rel="noopener" title="خبرهای فارسی این کلمه در گوگل">${esc(w.text)}</a></h3>
+        <div class="meta"><span class="badge late" title="این تعداد کانال در این چند ساعت این کلمه را در پست‌هایشان آورده‌اند">در ${fa(w.channels)} کانال</span>
+          <span class="badge" title="تعداد پست‌هایش در ساعت، نسبت به دو روز قبل">${fa(w.ratio)} برابر معمول</span>
+          ${w.watch ? `<span class="badge watch" title="این کلمه را دنبال می‌کنید">دنبال می‌کنید</span>` : ""}
+          <span class="acts"><button class="btn small" type="button" data-word="${esc(w.text)}" title="سوژه‌های کانال‌ها که این کلمه در تیترشان هست">سوژه‌هایش</button>
+            <button class="btn ghost small" type="button" data-angles="${esc(w.text)}" title="آنچه مخاطب همراه این کلمه جستجو می‌کند">مردم چه می‌پرسند؟</button>
+            ${w.watch ? "" : `<button class="btn ghost small" type="button" data-watchword="${esc(w.text)}" title="سوژه‌هایی که این کلمه در تیترشان باشد برچسب می‌گیرند و هشدار می‌دهند">دنبال کن</button>`}</span></div>
+        <div class="sub">پربازدیدترین پست</div><a href="${safeUrl(w.url)}" target="_blank" rel="noopener">${esc(w.title)}</a>
+        <div class="angles"></div>
+      </article>`).join("") : `<div class="empty">${q ? "با این جستجو کلمه‌ای در فهرست نیست." : "در این چند ساعت کلمه‌ای ناگهان زیاد نشده است."}</div>`);
+  };
+  document.getElementById("sq").oninput = (e) => { socialQuery = e.target.value; render(); };
+  list.onclick = (e) => {
+    const find = e.target.closest("button[data-word]");
+    if (find) {
+      // one word of the phrase: its words need not stand together in every headline of the story
+      socialQuery = find.dataset.word.split(" ")[0];
+      // to the list that has it: «عادی», or «چندرسانه‌ای» when the channels told it only with media
+      const found = (mode) => socialRows(res.data, prefs, mode, "channels").telegram.some((r) => socialMatches(r, newsFold(socialQuery)));
+      socialMode = found("plain") || !found("media") ? "plain" : "media";
+      return show("social");
+    }
+    const follow = e.target.closest("button[data-watchword]");
+    if (!follow) return;
+    // followWord takes the box of a card's «دنبال کن»: the word goes in one made for it
+    const box = document.createElement("input");
+    box.value = follow.dataset.watchword;
+    followWord(box);
+    follow.remove();
+  };
+  render();
+}
+
 // «دیروز»: the ten stories most channels told yesterday, with media and without, and «کپی خلاصه» for the newsroom's group.
 async function showSocialDay(id, prefs, list) {
   const res = await newsApi("social/day");
@@ -1764,7 +1842,14 @@ async function showSocialDay(id, prefs, list) {
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
   const now = res.data.now;
   // the user's own words and topics, as on the two lists; yesterday's order is the server's (channels, then views)
-  const day = { media: socialRows(res.data, prefs, "media", "channels").telegram, plain: socialRows(res.data, prefs, "plain", "channels").telegram };
+  const day = { media: socialRows(res.data, prefs, "media", "channels").telegram, plain: socialRows(res.data, prefs, "plain", "channels").telegram,
+    // which channel told the stories several channels told, first (the server's count, without the user's muted channels)
+    channels: (res.data.channels ?? []).filter((c) => !prefs.muted.includes(String(c.domain).toLowerCase())) };
+  const ranking = day.channels.length > 1 ? `<h4 class="part">کدام کانال زودتر گفت</h4>
+    <section class="card"><p class="muted" style="margin:0 0 6px">از سوژه‌هایی که دیروز دست‌کم دو کانال گفتند: هر کانال چند بار اولین بود.</p><div class="bars">${
+      day.channels.map((c) => `<div class="bar-row"><span class="bar-label" title="${esc(c.channel)}">${esc(c.channel)}</span>
+        <span class="bar"><i style="width:${Math.max(4, Math.round((100 * c.first) / Math.max(1, day.channels[0].first)))}%"></i></span>
+        <span class="bar-val">${fa(c.first)} بار اول از ${fa(c.stories)} سوژه</span></div>`).join("")}</div></section>` : "";
   const dayName = new Date(res.data.day).toLocaleDateString("fa-IR", { weekday: "long", day: "numeric", month: "long" });
   const render = () => {
     const q = newsFold(socialQuery);
@@ -1773,7 +1858,9 @@ async function showSocialDay(id, prefs, list) {
     list.innerHTML = `<p class="muted">ده سوژه‌ای که ${esc(dayName)} بیشترین کانال‌ها گفتند، با ویدئو یا عکس و به صورت متن.
         ${day.media.length + day.plain.length ? `<button class="btn ghost small" type="button" data-copy="${esc(socialDigest(day, dayName))}" title="فهرست دیروز با لینک‌ها به صورت متن کپی می‌شود تا در گروه تحریریه بگذارید">کپی خلاصه دیروز</button>` : ""}</p>`
       + (parts.length ? parts.map((p) => `<h4 class="part">${p.name} <span class="muted">${fa(p.rows.length)}</span></h4>` + p.rows.map((r) => socialCard(r, now, true)).join("")).join("")
-        : `<div class="empty">${q ? "با این جستجو چیزی در فهرست نیست." : emptyText(prefs, "از دیروز پستی از کانال‌ها در دست نیست.")}</div>`);
+        : `<div class="empty">${q ? "با این جستجو چیزی در فهرست نیست." : emptyText(prefs, "از دیروز پستی از کانال‌ها در دست نیست.")}</div>`)
+      // the ranking is of the whole day, whatever is searched for
+      + ranking;
   };
   document.getElementById("sq").oninput = (e) => { socialQuery = e.target.value; render(); };
   list.onclick = null;
@@ -1917,7 +2004,9 @@ const WHATS_NEW = {
     "«ترند تلگرام» به همین فهرست رفت؛ «تلگرام» زیر «سوژه‌ها» حالا فقط «فقط در تلگرام» است.",
     "روی کارت هر سوژه: اولین کانالی که آن را گذاشت، خط رشد بازدید، نشان «چند منبع» وقتی ترند گوگل یا ویکی‌پدیا هم هست، و برای تیم‌ها «من می‌نویسم» و «نوشتن با هوش مصنوعی». «فقط فرصت‌ها» سوژه‌هایی را نگه می‌دارد که کانال‌ها ویدئو دارند و سایت‌ها نه.",
     "«دیروز»: ده سوژه پرتکرار دیروز، با «کپی خلاصه دیروز» برای گروه تحریریه. جستجو و «موضوع‌های من» بالای فهرست هم هست.",
-    "هشدار تازه در «تنظیمات»: سوژه‌ای که چند کانال گفته‌اند و هنوز هیچ سایتی نه. خاموش است تا خودتان روشنش کنید.",
+    "«کلمه‌های روز»: عبارت‌ها و نام‌هایی که ناگهان در کانال‌ها زیاد شده‌اند (نام کامل، نه تک‌کلمه). روی کارت‌ها هم مرحله سوژه («تازه»، «شتاب گرفته»، «در اوج»، «رو به افول»)، تعداد واکنش‌ها و برچسب «کوتاه» برای ویدئوهای زیر یک دقیقه آمده است؛ «فقط کوتاه» همان‌ها را نگه می‌دارد.",
+    "«سهم موضوع‌ها» بالای هر فهرست، و در «دیروز»: کدام کانال سوژه‌ها را زودتر گفت.",
+    "هشدار تازه در «تنظیمات»:سوژه‌ای که چند کانال گفته‌اند و هنوز هیچ سایتی نه. خاموش است تا خودتان روشنش کنید.",
     "خلاصه شبکه‌های اجتماعی در داشبورد، «کپی گزارش شیفت» و «ذخیره در اکسل» هم آمده است.",
   ],
   "0.10.0": [

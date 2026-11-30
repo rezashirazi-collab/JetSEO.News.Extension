@@ -140,6 +140,28 @@ const alertData = { ...social, plain: [{ ...social.plain[0], sites: 0 }, { ...so
 assert.strictEqual(api.socialAlerts(alertData, free({ watch: ["دلار"] })).map((r) => r.key).join(), "s:3,v:https://www.youtube.com/watch?v=x");
 assert.strictEqual(api.socialAlerts(social, free()).length, 0);
 
+// «مرحله سوژه»: under an hour old it is fresh; then its speed now against its average since the first post
+// (900 views in 3 hours = 300 an hour): faster, about the same, under half; no speed, no stage; a video of Aparat has none
+const staged = (more) => api.socialStage({ source: "telegram", firstAt: "2026-11-29T09:00:00", views: 900, perHour: 300, ...more }, "2026-11-29T12:00:00");
+assert.deepStrictEqual([staged({ firstAt: "2026-11-29T11:30:00" }), staged({ perHour: 400 }), staged({}), staged({ perHour: 100 }), staged({ perHour: null }), staged({ source: "aparat" })],
+  ["fresh", "rising", "peak", "fading", null, null]);
+
+// «کوتاه»: a video of a minute or less; not a photo, and not a video whose length is not known
+assert.deepStrictEqual([{ kind: "video", duration: 42 }, { kind: "video", duration: 60 }, { kind: "video", duration: 61 }, { kind: "video" }, { kind: "photo", duration: 5 }].map(api.socialShort),
+  [true, true, false, false, false]);
+
+// «سهم موضوع‌ها»: the rows of each topic, the most first, those of no topic together
+assert.strictEqual(JSON.stringify(api.socialTopicShares([{ topic: "sport" }, { topic: null }, { topic: "sport" }, {}, { topic: "tech" }, { topic: "sport" }])),
+  '[{"key":"sport","count":3},{"key":"","count":2},{"key":"tech","count":1}]');
+
+// «کلمه‌های روز»: without the user's excluded words; one they follow is marked
+const wordList = { words: [{ text: "مهران غفوریان", channels: 3 }, { text: "دلار", channels: 5 }, { text: "برف", channels: 4 }] };
+assert.strictEqual(api.socialWords(wordList, free({ excluded: ["برف"], watch: ["دلار"] })).map((w) => `${w.text}:${w.watch}`).join(), "مهران غفوریان:false,دلار:true");
+assert.strictEqual(api.socialWords({}, free()).length, 0);
+
+// «کپی خلاصه دیروز» ends with the channels most often first, when the server sent them
+assert.ok(api.socialDigest({ media: mediaRows.telegram, plain: [], channels: [{ channel: "ورزش سه", first: 4 }, { channel: "ایسنا", first: 0 }] }, "شنبه").endsWith("زودترین کانال‌ها: ورزش سه (۴ بار)"));
+
 // «کپی خلاصه دیروز»: the day, then each list with its rank, channels and link; an empty list is left out
 const digest = api.socialDigest({ media: mediaRows.telegram, plain: [] }, "شنبه ۸ آذر");
 assert.ok(digest.startsWith("شبکه‌های اجتماعی، شنبه ۸ آذر\n\nچندرسانه‌ای:\n۱. لحظه زلزله (۲ کانال، ۹۰۰ بازدید)\n   https://t.me/a/1") && !digest.includes("عادی"));

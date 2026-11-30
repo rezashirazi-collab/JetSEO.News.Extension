@@ -297,5 +297,48 @@ function socialAlerts(data, prefs) {
 // «دیروز» as text for the newsroom's group: the day and the ten stories of each list, each with its channels and link.
 function socialDigest(day, dayName) {
   const part = (name, rows) => (rows?.length ? `${name}:\n${rows.map((r, i) => `${fa(i + 1)}. ${r.title} (${fa(r.channels)} کانال، ${fa(r.views)} بازدید)\n   ${r.url}`).join("\n")}` : "");
-  return [`شبکه‌های اجتماعی، ${dayName}`, part("چندرسانه‌ای", day.media), part("عادی", day.plain)].filter(Boolean).join("\n\n");
+  // day.channels: who told the shared stories first (the server's ranking), the three most often first
+  const early = (day.channels ?? []).filter((c) => c.first > 0).slice(0, 3).map((c) => `${c.channel} (${fa(c.first)} بار)`).join("، ");
+  return [`شبکه‌های اجتماعی، ${dayName}`, part("چندرسانه‌ای", day.media), part("عادی", day.plain), early ? `زودترین کانال‌ها: ${early}` : ""].filter(Boolean).join("\n\n");
+}
+
+// «مرحله سوژه»: where a channel story is on its way, from numbers the row already has. Its speed now (the views an
+// hour between its posts' last two reads) against its average speed since its first post (all its views over its age):
+// "fresh" under an hour old, "rising" when it is now faster than its average, "peak" while near it, "fading" under
+// half of it. null when there is no speed to compare (read once, or nothing gained), and for a video of Aparat or
+// YouTube. ponytail: two numbers, not the curve; fit the reads of news_ItemView if «در اوج» turns out too wide.
+const SOCIAL_STAGES = {
+  fresh: { name: "تازه", hint: "کمتر از یک ساعت از اولین پستش گذشته است" },
+  rising: { name: "شتاب گرفته", hint: "بازدیدش الان تندتر از میانگین خودش بالا می‌رود" },
+  peak: { name: "در اوج", hint: "بازدیدش با همان سرعت میانگین خودش بالا می‌رود" },
+  fading: { name: "رو به افول", hint: "سرعت بازدیدش به کمتر از نصف میانگین خودش رسیده است" },
+};
+function socialStage(r, now) {
+  if (r.source !== "telegram" || !r.firstAt || !now) return null;
+  const age = (new Date(now) - new Date(r.firstAt)) / 3600000;
+  if (!(age >= 0)) return null;
+  if (age < 1) return "fresh";
+  if (!r.perHour || !r.views) return null;
+  const pace = r.perHour / (r.views / age);
+  return pace >= 1.2 ? "rising" : pace >= 0.5 ? "peak" : "fading";
+}
+
+// A video short enough for Reels and Shorts. A video without a known length (a YouTube channel's feed has none) is not.
+const SOCIAL_SHORT_SECONDS = 60;
+function socialShort(r) {
+  return r.kind === "video" && r.duration > 0 && r.duration <= SOCIAL_SHORT_SECONDS;
+}
+
+// «سهم موضوع‌ها»: how many of the rows are of each topic, the most first; "" is the rows of no known topic.
+function socialTopicShares(rows) {
+  const counts = new Map();
+  for (const r of rows) counts.set(r.topic ?? "", (counts.get(r.topic ?? "") ?? 0) + 1);
+  return [...counts].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
+}
+
+// «کلمه‌های روز» as the user sees them: without their own excluded words, and marked when it is one they already follow.
+function socialWords(data, prefs) {
+  return (data.words ?? [])
+    .filter((w) => !prefs.excluded.some((x) => newsMatches(newsFold(w.text), x)))
+    .map((w) => ({ ...w, watch: prefs.watch.some((x) => newsMatches(newsFold(w.text), x)) }));
 }
