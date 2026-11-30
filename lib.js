@@ -191,3 +191,154 @@ const PROMPT_FORMATS = {
   },
 };
 const promptAs = (text, format) => text.slice(0, text.lastIndexOf(PROMPT_OUTPUT)) + promptOutput(PROMPT_FORMATS[format].output);
+
+// «شبکه‌های اجتماعی» (under «ترندها», free): what api/News/social answers, as the user sees it. mode "media": the stories
+// the Telegram channels told with a video or a photo, and Aparat's and YouTube's videos; "plain": the stories the
+// channels told in text. One row a story or video, by source; the user's own filters apply as on the story lists
+// (excluded words, muted channels, own topics, watched words, «فقط کلیدواژه‌های من»).
+const SOCIAL_SOURCES = { telegram: "تلگرام", aparat: "آپارات", youtube: "یوتیوب" };
+const SOCIAL_SORTS = {
+  // the server's order: what most channels told, then the fastest for its channel
+  channels: { name: "پرتکرار در کانال‌ها", by: (a, b) => b.channels - a.channels || (b.relative ?? 0) - (a.relative ?? 0) || b.views - a.views },
+  speed: { name: "رو به رشد", by: (a, b) => (b.perHour ?? 0) - (a.perHour ?? 0) || b.views - a.views },
+  views: { name: "پربازدید", by: (a, b) => b.views - a.views },
+  // the server's local time, «2026-11-29T10:12:00»: the later one is the greater text
+  recent: { name: "تازه‌ترین", by: (a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")) },
+};
+
+// a video's length: 42 → «۰:۴۲», 3753 → «۱:۰۲:۳۳»
+function clock(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  const two = (n) => String(n).padStart(2, "0");
+  const text = s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+  return text.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+}
+
+function socialRows(data, prefs, mode, sort) {
+  const muted = new Set(prefs.muted.map((d) => d.toLowerCase()));
+  const telegram = ((mode === "media" ? data.media : data.plain) ?? []).map((e) => {
+    const isMuted = (p) => muted.has(String(p.domain).toLowerCase());
+    const posts = (e.posts ?? []).filter((p) => !isMuted(p));
+    if (posts.length === (e.posts ?? []).length) return { ...e, posts };
+    // a muted channel's post named the story: the first of the others does. The story has that many channels fewer
+    // (of the posts the server sent: a muted channel beyond them is still counted).
+    const lead = posts.some((p) => p.url === e.url) ? e : posts[0];
+    const gone = new Set(e.posts.filter(isMuted).map((p) => p.domain)).size;
+    return { ...e, posts, title: lead?.title, url: lead?.url, channels: Math.max(1, e.channels - gone) };
+  }).filter((e) => e.posts.length)
+    .map((e) => ({ ...e, source: "telegram", at: e.lastAt, channel: e.posts[0].channel, items: e.posts }));
+  // a video has no second read: its views an hour since it was published, by the server's clock
+  const hours = (at) => Math.max(1, (new Date(data.now) - new Date(at)) / 3600000);
+  const videos = mode === "media" ? (data.videos ?? []).map((v) => ({
+    ...v, kind: "video", channels: 0, items: [], perHour: v.at && data.now && v.views ? Math.round(v.views / hours(v.at)) : null,
+  })) : [];
+  const mine = [...telegram, ...videos]
+    .filter((r) => !prefs.excluded.some((w) => newsMatches(newsFold(r.title), w)))
+    .map((r) => newsWithWatch(r, prefs))
+    // a watched row stays whatever its topic; a row of no known topic is not of the user's desks
+    .filter((r) => !prefs.topics.length || r.watch || prefs.topics.includes(r.topic))
+    .filter((r) => !newsFocused(prefs) || r.watch)
+    .sort((SOCIAL_SORTS[sort] ?? SOCIAL_SORTS.channels).by);
+  return Object.fromEntries(Object.keys(SOCIAL_SOURCES).map((source) => [source, mine.filter((r) => r.source === source)]));
+}
+
+// A Telegram row of «شبکه‌های اجتماعی» as a story, for what the story cards know how to do with one: «من می‌نویسم» (the
+// row's id is its story's), «نوشتن با هوش مصنوعی», a notification's row. Its posts are the story's headlines.
+function socialStory(r) {
+  return {
+    id: r.id, title: r.title, sources: r.sites || 0, channels: r.channels, firstSource: r.firstChannel || r.channel, firstAt: r.firstAt, topic: r.topic,
+    trend: r.trend ?? null, watch: r.watch, watchWord: r.watchWord,
+    items: (r.posts ?? []).map((p) => ({ source: p.channel, domain: p.domain, title: p.title, url: p.url, at: p.at, telegram: true })),
+    ...("mark" in r ? { mark: r.mark } : {}),
+  };
+}
+
+// «فرصت چندرسانه‌ای»: a story the channels show with a video or a photo, for which no site has made one: either no
+// site told it at all, or the sites that did have no media item (mediaKind of their headlines, as «چندرسانه‌ای» reads
+// it). stories: the hot stories of the same period from one source up (api/News/topics), where a site's headlines
+// are; a row whose story is not among them is not called a chance, since nothing is known of its sites.
+function socialChance(rows, stories) {
+  const byId = new Map((stories ?? []).map((s) => [String(s.id), s]));
+  return rows.map((r) => {
+    if (r.source !== "telegram" || r.kind === "text") return r;
+    const sites = (byId.get(String(r.id))?.items ?? []).filter((i) => !i.telegram);
+    const chance = !r.sites || (sites.length > 0 && !sites.some((i) => mediaKind(i)));
+    return chance ? { ...r, chance: true } : r;
+  });
+}
+
+// A row's headline and its posts', folded, for the list's search box.
+function socialMatches(r, foldedQuery) {
+  return [r.title, r.channel, ...(r.posts ?? []).map((p) => p.title)].some((t) => newsFold(t ?? "").includes(foldedQuery));
+}
+
+// The growth line of a card: the views at each read as the points of an SVG polyline in a w by h box, the first read at
+// the left (the page is RTL, the line is not: time runs left to right as on every chart). "" under two points.
+function sparkPoints(values, w, h) {
+  if (!Array.isArray(values) || values.length < 2) return "";
+  const min = Math.min(...values), span = Math.max(...values) - min || 1;
+  return values.map((v, i) => `${((i * w) / (values.length - 1)).toFixed(1)},${(h - 1 - ((v - min) * (h - 2)) / span).toFixed(1)}`).join(" ");
+}
+
+// «هشدار شبکه‌های اجتماعی» (background.js, prefs.notifySocial): what is worth a notification in an api/News/social
+// answer. A story SOCIAL_HOT_CHANNELS channels told, with media or in text, and no site yet; and a video of Aparat or
+// YouTube with a watched word (a watched Telegram story is told by the watched-word alert already). Each has a key the
+// background remembers it by, and an id for the notification's row.
+const SOCIAL_HOT_CHANNELS = 3;
+function socialAlerts(data, prefs) {
+  const media = socialRows(data, prefs, "media", "channels"), plain = socialRows(data, prefs, "plain", "channels");
+  const hot = [...media.telegram, ...plain.telegram].filter((r) => r.channels >= SOCIAL_HOT_CHANNELS && !r.sites).map((r) => ({ ...r, key: `s:${r.id}` }));
+  const videos = [...media.aparat, ...media.youtube].filter((r) => r.watch).map((r) => ({ ...r, key: `v:${r.url}`, id: r.url, items: [{ url: r.url }] }));
+  const keys = new Set();
+  // a story's media side and its text side are one story
+  return [...hot, ...videos].filter((r) => !keys.has(r.key) && keys.add(r.key));
+}
+
+// «دیروز» as text for the newsroom's group: the day and the ten stories of each list, each with its channels and link.
+function socialDigest(day, dayName) {
+  const part = (name, rows) => (rows?.length ? `${name}:\n${rows.map((r, i) => `${fa(i + 1)}. ${r.title} (${fa(r.channels)} کانال، ${fa(r.views)} بازدید)\n   ${r.url}`).join("\n")}` : "");
+  // day.channels: who told the shared stories first (the server's ranking), the three most often first
+  const early = (day.channels ?? []).filter((c) => c.first > 0).slice(0, 3).map((c) => `${c.channel} (${fa(c.first)} بار)`).join("، ");
+  return [`شبکه‌های اجتماعی، ${dayName}`, part("چندرسانه‌ای", day.media), part("عادی", day.plain), early ? `زودترین کانال‌ها: ${early}` : ""].filter(Boolean).join("\n\n");
+}
+
+// «مرحله سوژه»: where a channel story is on its way, from numbers the row already has. Its speed now (the views an
+// hour between its posts' last two reads) against its average speed since its first post (all its views over its age):
+// "fresh" under an hour old, "rising" when it is now faster than its average, "peak" while near it, "fading" under
+// half of it. null when there is no speed to compare (read once, or nothing gained), and for a video of Aparat or
+// YouTube. ponytail: two numbers, not the curve; fit the reads of news_ItemView if «در اوج» turns out too wide.
+const SOCIAL_STAGES = {
+  fresh: { name: "تازه", hint: "کمتر از یک ساعت از اولین پستش گذشته است" },
+  rising: { name: "شتاب گرفته", hint: "بازدیدش الان تندتر از میانگین خودش بالا می‌رود" },
+  peak: { name: "در اوج", hint: "بازدیدش با همان سرعت میانگین خودش بالا می‌رود" },
+  fading: { name: "رو به افول", hint: "سرعت بازدیدش به کمتر از نصف میانگین خودش رسیده است" },
+};
+function socialStage(r, now) {
+  if (r.source !== "telegram" || !r.firstAt || !now) return null;
+  const age = (new Date(now) - new Date(r.firstAt)) / 3600000;
+  if (!(age >= 0)) return null;
+  if (age < 1) return "fresh";
+  if (!r.perHour || !r.views) return null;
+  const pace = r.perHour / (r.views / age);
+  return pace >= 1.2 ? "rising" : pace >= 0.5 ? "peak" : "fading";
+}
+
+// A video short enough for Reels and Shorts. A video without a known length (a YouTube channel's feed has none) is not.
+const SOCIAL_SHORT_SECONDS = 60;
+function socialShort(r) {
+  return r.kind === "video" && r.duration > 0 && r.duration <= SOCIAL_SHORT_SECONDS;
+}
+
+// «سهم موضوع‌ها»: how many of the rows are of each topic, the most first; "" is the rows of no known topic.
+function socialTopicShares(rows) {
+  const counts = new Map();
+  for (const r of rows) counts.set(r.topic ?? "", (counts.get(r.topic ?? "") ?? 0) + 1);
+  return [...counts].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
+}
+
+// «کلمه‌های روز» as the user sees them: without their own excluded words, and marked when it is one they already follow.
+function socialWords(data, prefs) {
+  return (data.words ?? [])
+    .filter((w) => !prefs.excluded.some((x) => newsMatches(newsFold(w.text), x)))
+    .map((w) => ({ ...w, watch: prefs.watch.some((x) => newsMatches(newsFold(w.text), x)) }));
+}

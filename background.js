@@ -3,10 +3,13 @@
 // The icon's number is the gaps not looked at yet; the side panel clears it when its «شکاف پوشش» tab opens.
 // Also the right-click «بررسی سئو» on the team's sites, and a notification's click, which open the app on their tab.
 
-importScripts("api.js");
+// lib.js: socialAlerts, the rule of the «شبکه‌های اجتماعی» alert (it needs no page)
+importScripts("api.js", "lib.js");
 
 const POLL_MINUTES = 5;
 const SEEN_MAX = 800;
+// the period the «شبکه‌های اجتماعی» alert looks at, like the watched words' (CoreApi AlertWatchHours)
+const SOCIAL_ALERT_HOURS = 3;
 
 // on every start of the worker, so a view chosen on another device (storage.sync) applies here too
 newsView().then((view) => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: view === "panel" })).catch(() => {});
@@ -165,6 +168,16 @@ async function pollOnce(first) {
     if (!watchSeen.has(String(story.id))) newWatch.push({ ...story, tab: "global" });
   }
 
+  // «شبکه‌های اجتماعی» (prefs.notifySocial): a story several channels told and no site yet, or a video with a watched
+  // word, each told once (lib.js socialAlerts). One more request a round, so only for a member who switched it on. A
+  // round whose answer fails tells nothing and forgets nothing.
+  const socialSeen = new Set(newsSeen.social ?? []);
+  let newSocial = [];
+  if (prefs.notifySocial) {
+    const social = await newsApi(`social?hours=${SOCIAL_ALERT_HOURS}`);
+    if (social.status === 200) newSocial = socialAlerts(social.data, prefs).filter((r) => !socialSeen.has(r.key));
+  }
+
   // «سوژه بی‌صاحب»: free for UNCLAIMED_MINUTES since this browser first saw it, told once. newsWaiting is
   // { id: [first seen, told] }, kept only for the stories still free, so it empties itself.
   const { newsWaiting = {} } = await chrome.storage.local.get("newsWaiting");
@@ -194,6 +207,10 @@ async function pollOnce(first) {
         { tab: "gap", siteId: top.siteId, stories: told(newGaps.map((g) => g.story)) }
       );
     }
+    if (newSocial.length) {
+      await notify(newSocial.length === 1 ? "داغ در شبکه‌های اجتماعی" : `${newSocial.length} سوژه داغ در شبکه‌های اجتماعی`,
+        newSocial.slice(0, 3).map((r) => r.title).join("\n"), { tab: "social", stories: told(newSocial) });
+    }
     if (prefs.notifyWatch && newWatch.length) {
       await notify(newWatch.length === 1 ? "کلیدواژه تحت نظر" : `${newWatch.length} سوژه با کلیدواژه تحت نظر`,
         newWatch.slice(0, 3).map((s) => s.title).join("\n"), { tab: newWatch[0].tab, stories: told(newWatch) });
@@ -212,6 +229,8 @@ async function pollOnce(first) {
       gap: [...gapNow].slice(-SEEN_MAX),
       watch: [...watchSeen, ...newWatch.map((s) => String(s.id))].slice(-SEEN_MAX),
       notified: [...notified].slice(-SEEN_MAX),
+      // told or not (the quiet first round, «ساعت سکوت»): what was there is not news the next round
+      social: [...socialSeen, ...newSocial.map((r) => r.key)].slice(-SEEN_MAX),
     },
   });
   const badge = quiet ? 0 : unseenGaps.filter((key) => !gapNow.has(key)).length;
