@@ -191,3 +191,53 @@ const PROMPT_FORMATS = {
   },
 };
 const promptAs = (text, format) => text.slice(0, text.lastIndexOf(PROMPT_OUTPUT)) + promptOutput(PROMPT_FORMATS[format].output);
+
+// «شبکه‌های اجتماعی» (under «ترندها», free): what api/News/social answers, as the user sees it. mode "media": the stories
+// the Telegram channels told with a video or a photo, and Aparat's and YouTube's videos; "plain": the stories the
+// channels told in text. One row a story or video, by source; the user's own filters apply as on the story lists
+// (excluded words, muted channels, own topics, watched words, «فقط کلیدواژه‌های من»).
+const SOCIAL_SOURCES = { telegram: "تلگرام", aparat: "آپارات", youtube: "یوتیوب" };
+const SOCIAL_SORTS = {
+  // the server's order: what most channels told, then the fastest for its channel
+  channels: { name: "پرتکرار در کانال‌ها", by: (a, b) => b.channels - a.channels || (b.relative ?? 0) - (a.relative ?? 0) || b.views - a.views },
+  speed: { name: "رو به رشد", by: (a, b) => (b.perHour ?? 0) - (a.perHour ?? 0) || b.views - a.views },
+  views: { name: "پربازدید", by: (a, b) => b.views - a.views },
+  // the server's local time, «2026-11-29T10:12:00»: the later one is the greater text
+  recent: { name: "تازه‌ترین", by: (a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")) },
+};
+
+// a video's length: 42 → «۰:۴۲», 3753 → «۱:۰۲:۳۳»
+function clock(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  const two = (n) => String(n).padStart(2, "0");
+  const text = s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+  return text.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+}
+
+function socialRows(data, prefs, mode, sort) {
+  const muted = new Set(prefs.muted.map((d) => d.toLowerCase()));
+  const telegram = ((mode === "media" ? data.media : data.plain) ?? []).map((e) => {
+    const isMuted = (p) => muted.has(String(p.domain).toLowerCase());
+    const posts = (e.posts ?? []).filter((p) => !isMuted(p));
+    if (posts.length === (e.posts ?? []).length) return { ...e, posts };
+    // a muted channel's post named the story: the first of the others does. The story has that many channels fewer
+    // (of the posts the server sent: a muted channel beyond them is still counted).
+    const lead = posts.some((p) => p.url === e.url) ? e : posts[0];
+    const gone = new Set(e.posts.filter(isMuted).map((p) => p.domain)).size;
+    return { ...e, posts, title: lead?.title, url: lead?.url, channels: Math.max(1, e.channels - gone) };
+  }).filter((e) => e.posts.length)
+    .map((e) => ({ ...e, source: "telegram", at: e.lastAt, channel: e.posts[0].channel, items: e.posts }));
+  // a video has no second read: its views an hour since it was published, by the server's clock
+  const hours = (at) => Math.max(1, (new Date(data.now) - new Date(at)) / 3600000);
+  const videos = mode === "media" ? (data.videos ?? []).map((v) => ({
+    ...v, kind: "video", channels: 0, items: [], perHour: v.at && data.now && v.views ? Math.round(v.views / hours(v.at)) : null,
+  })) : [];
+  const mine = [...telegram, ...videos]
+    .filter((r) => !prefs.excluded.some((w) => newsMatches(newsFold(r.title), w)))
+    .map((r) => newsWithWatch(r, prefs))
+    // a watched row stays whatever its topic; a row of no known topic is not of the user's desks
+    .filter((r) => !prefs.topics.length || r.watch || prefs.topics.includes(r.topic))
+    .filter((r) => !newsFocused(prefs) || r.watch)
+    .sort((SOCIAL_SORTS[sort] ?? SOCIAL_SORTS.channels).by);
+  return Object.fromEntries(Object.keys(SOCIAL_SOURCES).map((source) => [source, mine.filter((r) => r.source === source)]));
+}

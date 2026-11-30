@@ -76,6 +76,42 @@ assert.strictEqual(watchWord(told2("قدرت تخریب موشک‌ها را ب�
 assert.strictEqual(watchWord(told2("رکورد گندم", "تولید گندم بالا رفت", "رکورد تولید")), "تولید");
 assert.strictEqual(api.newsPersonal([{ ...told2("خبر"), watch: true, watchWord: "تیم" }], prefs())[0].watchWord, "تیم");
 
+// «شبکه‌های اجتماعی»: the Telegram entries of the mode and, with the media, the videos, by source; a video's views an
+// hour since it came out; a muted channel's post leaves its story (the next post names it); the user's own words,
+// topics and «فقط کلیدواژه‌های من» as on the story lists; the orders
+const post = (domain, title, views) => ({ title, url: `https://${domain}/1`, domain, channel: domain, views });
+const social = {
+  now: "2026-11-29T12:00:00",
+  media: [
+    { id: 1, title: "لحظه زلزله", url: "https://t.me/a/1", kind: "video", duration: 42, channels: 2, sites: 0, views: 900, perHour: 300, relative: 4, lastAt: "2026-11-29T11:00:00", topic: "world",
+      posts: [post("t.me/a", "لحظه زلزله", 600), post("t.me/b", "فیلم زلزله", 300)] },
+    { id: 2, title: "گل دیدنی", url: "https://t.me/c/1", kind: "video", channels: 1, sites: 3, views: 5000, perHour: 100, relative: 1, lastAt: "2026-11-29T11:30:00", topic: "sport", posts: [post("t.me/c", "گل دیدنی", 5000)] },
+  ],
+  plain: [{ id: 3, title: "نرخ دلار امروز", url: "https://t.me/a/3", kind: "text", channels: 3, sites: 5, views: 100, lastAt: "2026-11-29T10:00:00", topic: "economy", posts: [post("t.me/a", "نرخ دلار امروز", 100)] }],
+  videos: [
+    { source: "aparat", title: "موتور جت روی دوچرخه", url: "https://www.aparat.com/v/x", at: "2026-11-29T02:00:00", channel: "فنی", views: 12000, duration: 1682, section: "داغ‌ترین‌ها", topic: "tech" },
+    { source: "youtube", title: "قیمت دلار به کجا می‌رسد", url: "https://www.youtube.com/watch?v=x", at: null, channel: "اقتصاد", views: 700, section: "دلار", topic: "economy" },
+  ],
+};
+const free = (more) => prefs({ watch: [], watchOnly: false, ...more });
+const socialIds = (rows) => Object.entries(rows).map(([source, list]) => `${source}:${list.map((r) => r.id ?? r.title.slice(0, 5)).join()}`).join(" ");
+assert.strictEqual(socialIds(api.socialRows(social, free(), "media", "channels")), "telegram:1,2 aparat:موتور youtube:قیمت ");
+assert.strictEqual(socialIds(api.socialRows(social, free(), "plain", "channels")), "telegram:3 aparat: youtube:");
+assert.strictEqual(socialIds(api.socialRows(social, free(), "media", "views")), "telegram:2,1 aparat:موتور youtube:قیمت ");
+assert.strictEqual(socialIds(api.socialRows(social, free(), "media", "recent")), "telegram:2,1 aparat:موتور youtube:قیمت ");
+// 12,000 views in the 10 hours since it came out; no time, no speed
+assert.deepStrictEqual([api.socialRows(social, free(), "media", "speed").aparat[0].perHour, api.socialRows(social, free(), "media", "speed").youtube[0].perHour], [1200, null]);
+const unmuted = api.socialRows(social, free({ muted: ["t.me/a"] }), "media", "channels").telegram;
+assert.deepStrictEqual([unmuted[0].title, unmuted[0].url, unmuted[0].channels, unmuted.length], ["فیلم زلزله", "https://t.me/b/1", 1, 2]);
+assert.strictEqual(socialIds(api.socialRows(social, free({ muted: ["t.me/a"] }), "plain", "channels")), "telegram: aparat: youtube:");
+assert.strictEqual(socialIds(api.socialRows(social, free({ excluded: ["زلزله"] }), "media", "channels")), "telegram:2 aparat:موتور youtube:قیمت ");
+// the user's desk is sport; a watched word keeps a row of another topic and gets its badge
+const desk = api.socialRows(social, free({ topics: ["sport"], watch: ["دلار"] }), "media", "channels");
+assert.strictEqual(socialIds(desk), "telegram:2 aparat: youtube:قیمت ");
+assert.strictEqual(desk.youtube[0].watchWord, "دلار");
+assert.strictEqual(socialIds(api.socialRows(social, prefs(), "media", "channels")), "telegram: aparat: youtube:قیمت ");
+assert.deepStrictEqual([api.clock(42), api.clock(605), api.clock(3753)], ["۰:۴۲", "۱۰:۰۵", "۱:۰۲:۳۳"]);
+
 // «مقایسه با رسانه‌های دیگر»: a site once per story, first = the earliest site (not the channel ahead of it), the team's
 // sites one row whose covered is the server's ours, and no «first» for a team whose headlines are in no story
 const told = (domain, more) => ({ source: domain, domain, ...more });

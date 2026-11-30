@@ -10,7 +10,7 @@ const banner = document.getElementById("banner");
 const who = document.getElementById("who");
 let state = null;
 let tab = "dash";
-const FREE_TABS = ["dash", "trends", "wiki", "days"];
+const FREE_TABS = ["dash", "trends", "social", "wiki", "days"];
 let gapSite = null;
 let loadId = 0;
 // a page to check as «مطالب ما» opens (the right-click «بررسی سئو»)
@@ -149,7 +149,7 @@ async function start() {
 // every list can still be switched on and off there, and «همه امکانات» hides none. hidden: TAB_NAMES keys.
 // simple: the dashboard begins with what to write and says its numbers in one line (showDash).
 const ROLES = {
-  reporter: { name: "خبرنگار", text: "سوژه پیدا می‌کنم و می‌نویسم.", hidden: ["telegram", "media", "global", "trends", "keywords", "wiki", "days", "mine"], unclaimed: false, simple: true },
+  reporter: { name: "خبرنگار", text: "سوژه پیدا می‌کنم و می‌نویسم.", hidden: ["telegram", "media", "global", "trends", "social", "keywords", "wiki", "days", "mine"], unclaimed: false, simple: true },
   desk: { name: "دبیر", text: "سوژه‌های یک میز را بین خبرنگارها تقسیم می‌کنم.", hidden: ["media", "wiki", "days"], unclaimed: true },
   chief: { name: "سردبیر", text: "می‌خواهم ببینم تحریریه کجا جلو و کجا عقب است.", hidden: [], unclaimed: true },
   media: { name: "چندرسانه‌ای", text: "برای سوژه‌ها ویدئو، عکس یا اینفوگرافیک می‌سازم.", hidden: ["gap", "global", "keywords", "wiki", "days", "mine"], unclaimed: false, simple: true },
@@ -266,12 +266,12 @@ function signedOut() {
 // one). «تنظیمات» is the header's gear, not a list.
 const TAB_NAMES = {
   dash: "داشبورد", topics: "سوژه‌های داغ", gap: "رقبا زده‌اند، ما نه", telegram: "تلگرام", media: "چندرسانه‌ای", global: "رسانه‌های خارجی",
-  trends: "ترند گوگل", keywords: "کلمات پرجستجو", wiki: "ویکی‌پدیا", days: "مناسبت‌ها", mine: "مطالب ما",
+  trends: "ترند گوگل", social: "شبکه‌های اجتماعی", keywords: "کلمات پرجستجو", wiki: "ویکی‌پدیا", days: "مناسبت‌ها", mine: "مطالب ما",
 };
 const GROUPS = [
   { key: "today", name: "امروز", tabs: ["dash"] },
   { key: "stories", name: "سوژه‌ها", tabs: ["topics", "gap", "telegram", "media", "global"] },
-  { key: "trends", name: "ترندها", tabs: ["trends", "wiki", "days"] },
+  { key: "trends", name: "ترندها", tabs: ["trends", "social", "wiki", "days"] },
   // a tool the member types into, not a list of trends: a section of its own, one click from anywhere
   { key: "keywords", name: "کلمات پرجستجو", tabs: ["keywords"] },
   { key: "site", name: "سایت ما", tabs: ["mine"] },
@@ -332,11 +332,13 @@ function show(name) {
   renderNav();
   // for JetSEO's use report: which module tabs a member opens (once a half hour each; «رسانه‌های خارجی» counts itself, by category)
   if (state?.access && PERSIAN_TABS.includes(name)) countOnce(`${name}-open`);
+  // «شبکه‌های اجتماعی» is free: counted for every signed-in user
+  if (name === "social") countOnce("social-open");
   const id = ++loadId;
   renderFocus(name);
   // the list that opens says what it has to save, once it has drawn its rows
   setExport(null);
-  const drawn = ({ dash: showDash, topics: showTopics, gap: showGap, global: showGlobal, mine: showMine, trends: showTrends, keywords: showKeywords, wiki: showWiki, days: showDays, telegram: showTelegram, media: showMedia, settings: showSettings })[name](id);
+  const drawn = ({ dash: showDash, topics: showTopics, gap: showGap, global: showGlobal, mine: showMine, trends: showTrends, keywords: showKeywords, wiki: showWiki, days: showDays, telegram: showTelegram, social: showSocial, media: showMedia, settings: showSettings })[name](id);
   if (keep) Promise.resolve(drawn).catch(() => {}).then(() => {
     if (id !== loadId) return;
     for (const d of main.querySelectorAll("details.more")) if (keep.open.has(d.closest(".card")?.querySelector("h3")?.textContent)) d.open = true;
@@ -682,7 +684,7 @@ const dashCache = new Map();
 // a card or a number whose answer is not here yet
 const SKELETON = `<div aria-busy="true"><i class="skel"></i><i class="skel"></i><i class="skel"></i></div>`;
 // a section's «همه» tab → the answer it waits for
-const DASH_WAITS = { topics: "topics", gap: "gap", mine: "mine", global: "foreign", trends: "google", wiki: "wiki", days: "days" };
+const DASH_WAITS = { topics: "topics", gap: "gap", mine: "mine", global: "foreign", trends: "google", social: "social", wiki: "wiki", days: "days" };
 async function showDash(id) {
   const prefs = await newsPrefs();
   const a = state?.access;
@@ -704,6 +706,7 @@ async function showDash(id) {
     mine: a && tabAvailable("mine") && mineS && `mine?siteId=${mineS.id}&hours=24`,
     foreign: a && tabAvailable("global") && state.foreignNews && `foreign?hours=${prefs.globalHours}`,
     google: "google", wiki: "wiki?mode=rising", days: "days?offset=0",
+    social: tabAvailable("social") && `social?hours=${prefs.hours}`,
   };
   // the answers by name. undefined: asked and not here yet (and no last answer); null: not asked, or it failed
   const d = Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, path ? dashCache.get(path) : null]));
@@ -711,7 +714,10 @@ async function showDash(id) {
   // a section that waits for its answer is drawn as a skeleton; one without a «همه» tab, or with skeleton false, is not
   const section = (title, go, body, skeleton = true) => dashSection(title, go, body || (skeleton && go && wait(DASH_WAITS[go]) && SKELETON));
   const draw = () => {
-  const { topics, gap, tg, mine, foreign, google, wiki, days } = d;
+  const { topics, gap, tg, mine, foreign, google, wiki, days, social } = d;
+  // «شبکه‌های اجتماعی»: the three stories most channels told, with media and without (Telegram; the videos are on the list)
+  const socialTop = social ? ["media", "plain"].flatMap((mode) => socialRows(social, prefs, mode, "channels").telegram.slice(0, 3)) : null;
+  const socialNote = (r) => `${r.kind === "text" ? "متن" : MEDIA_KINDS[r.kind]} · ${fa(r.channels)} کانال`;
   const hot = topics ? newsPersonal(topics.stories, prefs) : null;
   const gaps = gap ? newsPersonal(gap.stories, prefs).filter((s) => !skipped.has(`${gapS.id}:${s.id}`)) : null;
   const tgOnly = tg ? newsPersonal(tg.stories, prefs) : null;
@@ -820,6 +826,7 @@ async function showDash(id) {
     rankShown.length > 1 ? `رتبه پوشش بین رسانه‌ها: ${rankShown.map((r) => `${fa(r.place)}. ${r.ours ? "ما" : r.name} (${fa(r.covered)}${firstText(r)})`).join("، ")}` : "",
     gaps ? `رقبا زده‌اند و ما نه: ${fa(gaps.length)}${gaps.slice(0, 5).map((s) => `\n- ${s.title} (رقبا: ${(s.competitors ?? []).join("، ")})`).join("")}` : "",
     first + late.length ? `سرعت انتشار (۲۴ ساعت): اول ما ${fa(first)}، بعد از رقبا ${fa(late.length)}${late.length ? `، تأخیر میانه ${duration(median)}` : ""}` : "",
+    socialTop?.length ? `شبکه‌های اجتماعی (تلگرام):${socialTop.map((r) => `\n- ${r.title} (${socialNote(r)})`).join("")}` : "",
     taken.length ? `در دست تیم:${taken.map((s) => `\n- ${s.mark.by || "یکی از اعضا"}: ${s.title}${newsOnOurSite(s) ? " (منتشر شد)" : stalled(s) ? ` (${duration(waited(s))}، هنوز منتشر نشده)` : ""}`).join("")}` : "",
     needStories.length ? `بی‌صاحب (${fa(needStories.length)}):${needStories.slice(0, 5).map((s) => `\n- ${s.title}`).join("")}` : "",
   ].filter(Boolean).join("\n") : "";
@@ -845,6 +852,7 @@ async function showDash(id) {
   taken.forEach((s) => add("تیم الان چه می‌نویسد", s.title, s.mark.by || "یکی از اعضا", newsOnOurSite(s) ? "منتشر شد" : stalled(s) ? `${duration(waited(s))}، هنوز منتشر نشده` : "", s.items?.[0]?.url ?? ""));
   (gaps ?? []).forEach((s) => add("رقبا زده‌اند، ما نه", s.title, s.sources ?? "", `رقبا: ${(s.competitors ?? []).join("، ")}`, s.items?.[0]?.url ?? ""));
   (trends ?? []).forEach((t) => add("ترند گوگل", t.title, t.traffic ?? ""));
+  (socialTop ?? []).forEach((r) => add("شبکه‌های اجتماعی", r.title, r.channels, socialNote(r), r.url));
   setExport("داشبورد", ["بخش", "عنوان", "مقدار", "توضیح", "لینک"], sheet);
 
   // A reporter's dashboard (ROLES simple) begins with what to write: the numbers are one line, each a way to its list,
@@ -887,6 +895,8 @@ async function showDash(id) {
     section(`سرعت انتشار ما (۲۴ ساعت)`, "mine", !simple && speed, !simple) +
     section("سوژه‌های رسانه‌های خارجی", "global", global && bars(global.slice(0, 5).map((s) => ({ label: s.title, href: s.items?.[0]?.url, value: s.sources, text: `${fa(s.sources)} منبع` })))) +
     section("ترندهای گوگل", "trends", trends && bars(trends.slice(0, 6).map((t) => ({ label: t.title, href: newsUrl(t.title), value: trafficNumber(t.traffic), text: t.traffic ? esc(t.traffic) : "" })))) +
+    section("شبکه‌های اجتماعی", "social", socialTop?.length && `<ul class="list">${socialTop.map((r) =>
+      `<li><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a> <span class="muted">${socialNote(r)}</span></li>`).join("")}</ul>`) +
     section("ویکی‌پدیا: رو به رشد", "wiki", rising && bars(rising.slice(0, 5).map((x) => ({ label: x.article.replace(/_/g, " "), href: wikiLink(x.article), value: x.ratio, text: `${fa(Math.round(x.ratio))} برابر` })))) +
     section(`مناسبت‌های امروز${days?.solar ? ` (${esc(days.solar)})` : ""}`, "days", days && (round.length || days.occasions?.length) && `<ul class="list">${[
       ...(days.occasions ?? []).slice(0, 3).map((o) => `<li>${esc(o)}</li>`),
@@ -1586,42 +1596,97 @@ async function showDays(id) {
     ["رویدادها", "زادروزها", "درگذشت‌ها"].map((s) => card(s, entries.filter((e) => e.section === s && e.ago % 5).map(row).join(""))).join("");
 }
 
-// «تلگرام» (with the module): mode "only", stories only Telegram channels have told so far; mode "trend", the posts
-// spreading fastest for their channel (api/News/telegram). The channels are read on the server, through ai.jetseo.ir.
-let telegramMode = "only";
-
+// «تلگرام» (with the module): the stories only Telegram channels have told so far (api/News/telegram?mode=only). The
+// channels are read on the server, through ai.jetseo.ir. The posts spreading fastest («ترند تلگرام» until 0.10) are in
+// «شبکه‌های اجتماعی» under «ترندها», with the stories every channel tells, with media and without.
 async function showTelegram(id) {
   const prefs = await newsPrefs();
-  const modes = { only: "فقط در تلگرام", trend: "ترند تلگرام" };
-  modeBar(modes, telegramMode, (v) => { telegramMode = v; show("telegram"); },
-    hoursHtml(prefs));
+  main.innerHTML = `<div class="controls">${hoursHtml(prefs)}</div><div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
   wireHours("telegram");
-  const mode = telegramMode;
-  const res = await newsApi(`telegram?mode=${mode}&hours=${prefs.hours}`);
+  const res = await newsApi(`telegram?mode=only&hours=${prefs.hours}`);
   if (id !== loadId) return;
   const list = document.getElementById("list");
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
-  if (mode === "trend") {
-    const posts = (res.data.posts ?? []).filter((p) => !prefs.muted.includes(String(p.domain ?? "").toLowerCase()))
-      .map((p) => newsWithWatch(p, prefs))
-      .filter((p) => !newsFocused(prefs) || p.watch);
-    setExport("ترند تلگرام", ["پست", "کانال", "بازدید", "بازدید در ساعت", "برابر معمول کانال", "زمان", "لینک"],
-      posts.map((p) => [p.title, p.channel, p.views, p.perHour, p.relative, csvTime(p.at), p.url]));
-    list.innerHTML = staleNote(res.data) + `<p class="muted">پست‌هایی که بازدیدشان از معمولِ همان کانال تندتر بالا می‌رود.</p>` + (posts.length ? posts.map((p) => `<article class="card">
-      <h3><a href="${safeUrl(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
-      <div class="meta"><span class="badge late">${fa(p.relative)} برابر معمول کانال</span><span class="badge">${fa(p.perHour)} بازدید در ساعت</span>
-        ${p.watch ? watchBadge(p) : ""}
-        <span>${esc(p.channel)} · ${fa(p.views)} بازدید · ${ago(p.at, res.data.now)}</span></div>
-    </article>`).join("") : `<div class="empty">${emptyText(prefs, "هنوز پستی دو بار خوانده نشده است؛ چند دقیقه بعد دوباره ببینید.")}</div>`);
-    return;
-  }
   const stories = newsPersonal(res.data.stories, prefs);
   setExport("فقط در تلگرام", STORY_HEADER, stories.map((s) => storyRow(s)));
   // the owner asks for the channels of the team's field in the panel («سایت و رقبا»); JetSEO adds them after a look
   const own = state?.access?.role === "owner" ? ` <a href="${safeUrl((state?.panelUrl ?? "") + "?tab=sites")}" target="_blank" rel="noopener">پیشنهاد کانال تلگرام حوزه خودتان در پنل</a>` : "";
-  list.innerHTML = staleNote(res.data) + `<p class="muted">سوژه‌هایی که دست‌کم ${fa(res.data.minChannels)} کانال تلگرام گفته‌اند و هنوز هیچ سایتی نه.${own}</p>` +
+  list.innerHTML = staleNote(res.data) + `<p class="muted">سوژه‌هایی که دست‌کم ${fa(res.data.minChannels)} کانال تلگرام گفته‌اند و هنوز هیچ سایتی نه. پست‌های رو به رشد کانال‌ها حالا در «ترندها ← شبکه‌های اجتماعی» است.${own}</p>` +
     (stories.length ? stories.map((s) => storyCard(s, res.data.now)).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت سوژه‌ای فقط در تلگرام نیست.")}</div>`);
+}
+
+// «شبکه‌های اجتماعی» (free): what spreads on the social networks, «چندرسانه‌ای» and «عادی» apart (lib.js socialRows).
+// Telegram is one card a story, with how many channels told it and how fast its views grow; Aparat's and YouTube's
+// videos are in «چندرسانه‌ای» only. With every source on the page each shows its first SOCIAL_SHOWN; one source alone
+// shows up to SOCIAL_MAX. The period is the Telegram posts'; Aparat's home rows and YouTube's two days have their own.
+const SOCIAL_SHOWN = 12, SOCIAL_MAX = 60;
+let socialMode = "media", socialSort = "channels", socialSource = "";
+
+function socialCard(r, now) {
+  const tg = r.source === "telegram";
+  const media = r.kind !== "text";
+  const badges = [
+    media ? `<span class="badge media" title="${tg ? "این سوژه در کانال‌ها با ویدئو یا عکس آمده است" : "ویدئو"}">${MEDIA_KINDS[r.kind]}${r.duration ? ` ${clock(r.duration)}` : ""}</span>` : "",
+    tg ? "" : `<span class="badge tg" title="جایی که این ویدئو منتشر شده است">${SOCIAL_SOURCES[r.source]}</span>`,
+    tg && r.channels > 1 ? `<span class="badge late" title="این تعداد کانال تلگرام همین سوژه را ${media ? "با ویدئو یا عکس گذاشته‌اند" : "نوشته‌اند"}">در ${fa(r.channels)} کانال</span>` : "",
+    tg && r.relative >= 2 ? `<span class="badge late" title="بازدیدش از معمولِ همان کانال تندتر بالا می‌رود">${fa(r.relative)} برابر معمول کانال</span>` : "",
+    r.perHour ? `<span class="badge" title="${tg ? "بازدیدی که بین دو خوانش آخر، در هر ساعت گرفته است" : "میانگین بازدید در هر ساعت، از زمان انتشار"}">${fa(r.perHour)} بازدید در ساعت</span>` : "",
+    !tg ? "" : r.sites ? `<span class="badge" title="سایت‌های خبری که در همین چند ساعت این سوژه را گفته‌اند">${fa(r.sites)} سایت هم گفته‌اند</span>`
+      : `<span class="badge ok" title="در این چند ساعت هیچ سایت خبری این سوژه را نگفته است">هنوز هیچ سایتی</span>`,
+    r.section ? `<span class="badge trend" title="${r.source === "youtube" ? "این ویدئو برای یکی از جستجوهای داغ امروز گوگل پیدا شده است" : "ردیفی از صفحه اول آپارات که این ویدئو در آن است"}">${r.source === "youtube" ? "ترند گوگل: " : ""}${esc(r.section)}</span>` : "",
+    r.watch ? watchBadge(r) : "",
+    topicName(r.topic) ? `<span class="badge topic" title="موضوع این سوژه">${esc(topicName(r.topic))}</span>` : "",
+  ].join("");
+  const brief = [r.title, r.url, tg ? `تلگرام: ${fa(r.channels)} کانال، ${fa(r.views)} بازدید` : `${SOCIAL_SOURCES[r.source]}: ${r.channel}، ${fa(r.views)} بازدید`].join("\n");
+  return `<article class="card">
+    <h3><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></h3>
+    <div class="meta">${badges}<span>${esc(r.channel)} · ${fa(r.views)} بازدید${r.at ? ` · ${ago(r.at, now)}` : ""}</span>
+      <button class="btn ghost small" type="button" data-copy="${esc(brief)}" title="تیتر و لینک کپی می‌شود تا برای همکارتان بفرستید">کپی برای همکار</button></div>
+    ${tg && r.posts.length > 1 ? `<details class="more"><summary>جزئیات: ${fa(r.posts.length)} پست</summary><ul class="list">${r.posts.map((p) =>
+      `<li><a href="${safeUrl(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a> <span class="muted">${esc(p.channel)} · ${fa(p.views)} بازدید${p.perHour ? ` · ${fa(p.perHour)} در ساعت` : ""} · ${ago(p.at, now)}</span></li>`).join("")}</ul></details>` : ""}
+  </article>`;
+}
+
+async function showSocial(id) {
+  const prefs = await newsPrefs();
+  const mode = socialMode;
+  const options = (list, current) => Object.entries(list).map(([key, name]) => `<option value="${key}" ${key === current ? "selected" : ""}>${name.name ?? name}</option>`).join("");
+  modeBar({ media: "چندرسانه‌ای", plain: "عادی" }, mode, (v) => { socialMode = v; show("social"); },
+    hoursHtml(prefs) + `<label>ترتیب <select id="ssort">${options(SOCIAL_SORTS, socialSort)}</select></label>`
+    + (mode === "media" ? `<label>منبع <select id="ssource"><option value="">همه</option>${options(SOCIAL_SOURCES, socialSource)}</select></label>` : ""));
+  wireHours("social");
+  document.getElementById("ssort").onchange = (e) => { socialSort = e.target.value; show("social"); };
+  if (mode === "media") document.getElementById("ssource").onchange = (e) => { socialSource = e.target.value; show("social"); };
+  const res = await newsApi(`social?hours=${prefs.hours}`);
+  if (id !== loadId) return;
+  const list = document.getElementById("list");
+  if (res.status === 401) return signedOut();
+  if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
+  const now = res.data.now;
+  const rows = socialRows(res.data, prefs, mode, socialSort);
+  const sources = mode === "plain" ? ["telegram"] : socialSource ? [socialSource] : Object.keys(SOCIAL_SOURCES);
+  const parts = sources.map((source) => ({ source, all: rows[source], shown: rows[source].slice(0, sources.length > 1 ? SOCIAL_SHOWN : SOCIAL_MAX) })).filter((p) => p.all.length);
+  setExport(`شبکه‌های اجتماعی ${mode === "media" ? "چندرسانه‌ای" : "عادی"}`,
+    ["عنوان", "منبع", "نوع", "کانال", "تعداد کانال", "تعداد سایت", "بازدید", "بازدید در ساعت", "برابر معمول کانال", "مدت (ثانیه)", "موضوع", "برچسب‌ها", "زمان", "لینک"],
+    parts.flatMap((p) => p.shown).map((r) => [r.title, SOCIAL_SOURCES[r.source], r.kind === "text" ? "متن" : MEDIA_KINDS[r.kind], r.channel, r.source === "telegram" ? r.channels : "",
+      r.source === "telegram" ? r.sites : "", r.views, r.perHour ?? "", r.relative ?? "", r.duration ?? "", topicName(r.topic) ?? "",
+      [r.watch ? watchText(r) : "", r.section ?? ""].filter(Boolean).join("، "), csvTime(r.at), r.url]));
+  const intro = mode === "media"
+    ? "آنچه در شبکه‌های اجتماعی با ویدئو یا عکس دست‌به‌دست می‌شود: سوژه‌های کانال‌های تلگرام (هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گذاشته‌اند)، ویدئوهای صفحه اول آپارات و ویدئوهای فارسی یوتیوب برای ترندهای امروز گوگل."
+    : "سوژه‌هایی که کانال‌های تلگرام به صورت متن نوشته‌اند: هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گفته‌اند و سرعت بالا رفتن بازدیدش.";
+  const empty = mode === "media" ? "در این چند ساعت ویدئو یا عکسی از شبکه‌های اجتماعی خوانده نشده است." : "در این چند ساعت پست متنی از کانال‌ها خوانده نشده است.";
+  list.innerHTML = staleNote(res.data) + `<p class="muted">${intro}</p>` + (parts.length ? parts.map((p) =>
+    (sources.length > 1 ? `<h4 class="part">${SOCIAL_SOURCES[p.source]} <span class="muted">${fa(p.all.length)}</span>${
+      p.all.length > p.shown.length ? ` <a href="#" data-source="${p.source}">همه</a>` : ""}</h4>` : "")
+    + p.shown.map((r) => socialCard(r, now)).join("")).join("") : `<div class="empty">${emptyText(prefs, empty)}</div>`);
+  list.onclick = (e) => {
+    const more = e.target.closest("a[data-source]");
+    if (!more) return;
+    e.preventDefault();
+    socialSource = more.dataset.source;
+    show("social");
+  };
 }
 
 // «کار شده»: stories with a media item on some site, most media first; «فرصت»: stories at least MEDIA_CHANCE_SITES
@@ -1756,6 +1821,11 @@ main.addEventListener("click", async (e) => {
 // «چه چیزی تازه است»: once after an update, what the new version added, until «فهمیدم». Shown to someone who used an
 // earlier version (the background has run before: newsSeen), not on a first install.
 const WHATS_NEW = {
+  "0.11.0": [
+    "«شبکه‌های اجتماعی» زیر «ترندها»: آنچه در کانال‌های تلگرام، آپارات و یوتیوب دست‌به‌دست می‌شود، در دو فهرست جدا: «چندرسانه‌ای» (ویدئو و عکس) و «عادی» (متن). هر سوژه یک کارت است، با تعداد کانال‌هایی که آن را گفته‌اند و سرعت بالا رفتن بازدیدش. رایگان است.",
+    "«ترند تلگرام» به همین فهرست رفت؛ «تلگرام» زیر «سوژه‌ها» حالا فقط «فقط در تلگرام» است.",
+    "خلاصه شبکه‌های اجتماعی در داشبورد، «کپی گزارش شیفت» و «ذخیره در اکسل» هم آمده است.",
+  ],
   "0.10.0": [
     "چند نام ساده‌تر شد: «شکاف پوشش» حالا «رقبا زده‌اند، ما نه» است و «پرامپت» شده «نوشتن با هوش مصنوعی». دکمه‌های بالای صفحه هم نوشته دارند: «تازه‌سازی»، «تنظیمات» و «ذخیره در اکسل».",
     "«نقش من» در «تنظیمات»: خبرنگار، دبیر، سردبیر، چندرسانه‌ای یا همه امکانات. نقش تعیین می‌کند کدام فهرست‌ها را ببینید و هر وقت بخواهید عوض می‌شود.",

@@ -273,3 +273,6 @@ body:not(.page) .top img { margin-inline-end: auto }
 /* what a click just did, at the foot of the page */
 #toast { position: fixed; inset-block-end: 14px; inset-inline: 0; margin-inline: auto; width: fit-content; max-width: calc(100% - 24px); z-index: 3; padding: 6px 14px; border-radius: 10px; background: var(--text); color: var(--bg); box-shadow: var(--shadow-up) }
 #toast a { color: inherit; font-weight: 700; margin-inline-start: 8px }
+/* «شبکه‌های اجتماعی»: a source's heading over its cards, with «همه» */
+h4.part { margin: 14px 0 6px; font-size: 13px; display: flex; gap: 6px; align-items: baseline }
+h4.part a { font-weight: 400; margin-inline-start: auto }
