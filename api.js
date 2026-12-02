@@ -192,10 +192,26 @@ async function newsPrefsStored() {
   return !stored || NEWS_PREFS_KEY in stored;
 }
 
+// Throws a NewsPrefsError whose message says, in Persian, why nothing was saved; panel.js shows it (unhandledrejection).
+// storage.sync holds at most 8 KB a key (QUOTA_BYTES_PER_ITEM) and every setting is in this one key: a few hundred
+// Persian watched or excluded words fill it. It also takes at most 120 writes a minute and 1800 an hour.
 async function saveNewsPrefs(changes) {
   const prefs = { ...(await newsPrefs()), ...changes };
-  await chrome.storage.sync.set({ [NEWS_PREFS_KEY]: prefs });
+  try {
+    await chrome.storage.sync.set({ [NEWS_PREFS_KEY]: prefs });
+  } catch (error) {
+    throw newsPrefsError(error);
+  }
   return prefs;
+}
+
+function newsPrefsError(error) {
+  const why = String(error?.message ?? error);
+  const e = new Error(/QUOTA_BYTES/.test(why) ? "ذخیره نشد: فهرست کلمه‌ها و سایت‌ها برای Chrome بیش از حد بلند شده؛ چند کلمه را حذف کنید."
+    : /MAX_WRITE_OPERATIONS/.test(why) ? "ذخیره نشد: تغییرها زیادی پشت سر هم بود؛ کمی بعد دوباره امتحان کنید."
+    : "تنظیمات ذخیره نشد؛ دوباره امتحان کنید.");
+  e.name = "NewsPrefsError";
+  return e;
 }
 
 // As the server compares filters (CoreApi NewsData.Fold): Arabic ي/ى/ك/ة, ZWNJ as a space, lower case,

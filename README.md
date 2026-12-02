@@ -45,7 +45,7 @@ Also:
 - «من می‌نویسم» on a story tells the team you are writing it: every member sees «می‌نویسد: نام» on it; «منصرف شدم» frees it.
 - A story one of the team's own sites already tells is marked «در سایت شما» (and «بدون آنچه زده‌ایم» over the hot stories leaves those out); «N منبع تازه» marks a story several sites picked up in the last hour, and «ترتیب: رو به رشد» puts those first.
 - Right-click a page of one of the team's sites, or a link to one: «بررسی سئوی این خبر» opens «مطالب ما» with its news SEO check.
-- A list drawn again (a mark, a filter, «تازه‌سازی», the 3-minute refresh) stays at the scroll position it was read at, with the «جزئیات» that were open; the refresh waits while the answers of «مردم چه می‌پرسند؟» are open on a card. «تنظیمات» has «راهنمای برچسب‌ها و دکمه‌ها», what each badge and button means.
+- A list drawn again (a mark, a filter, «تازه‌سازی», the 3-minute refresh) stays at the scroll position it was read at, with the «جزئیات» that were open; the refresh waits while the answers of «مردم چه می‌پرسند؟» are open on a card, and while the page is out of sight (a full page in a tab behind others asks nothing; it is read again when it comes back, if 3 minutes have passed). «تنظیمات» has «راهنمای برچسب‌ها و دکمه‌ها», what each badge and button means.
 - Alt+Shift+N opens the extension (changeable in `chrome://extensions/shortcuts`).
 - On a list of stories: `J` / `K` the next / the last card (its headline gets the focus, `Enter` opens the article), `W` «من می‌نویسم» or «منصرف شدم», `/` the search box. By the key's place, so they work with the Persian layout on.
 - A list that did not load for want of a connection says so, and is read again when the browser is back online.
@@ -73,6 +73,7 @@ Chrome 116 or later.
 | `fonts/` | Vazirmatn Regular and Bold (SIL Open Font License, `Vazirmatn-OFL.txt`). |
 | `tools/check.js` | `node tools/check.js`: the checks of `api.js` and `lib.js` that need no browser (the CSV of «خروجی», the text folding, the alerts' lists, the quiet hours, the prompts). |
 | `tools/pack.ps1` | Builds the release zip (forward-slash paths, as the Chrome Web Store requires). |
+| `tools/shots.ps1`, `tools/mock.js` | The panel drawn by headless Edge from made-up sample data (`mock.js` stubs `chrome.*` and `fetch`). `-Check`: the smoke check, every list and «تنظیمات» drawn with no error in the panel. Without it: the store's five 1280x800 screenshots, in `..\_publish\JetSEO-News-<version>\` unless `-Out` says otherwise. |
 
 ## How it talks to JetSEO
 
@@ -97,6 +98,7 @@ Chrome 116 or later.
 ## Release
 
 1. Raise `version` in `manifest.json`.
-2. Run `powershell -ExecutionPolicy Bypass -File tools/pack.ps1`. It writes `JetseoNewsExtension-<version>.zip` next to the repository, its manifest without `key` (the store refuses it).
-3. **Chrome Web Store:** to keep the same id, the first upload of a new item must carry the private key of the manifest's `key`: `tools/pack.ps1 -Key <path to the .pem>` adds it as `key.pem`. That key is kept outside this repository, never committed (see `.gitignore`); later uploads go without it.
+2. Run `node tools/check.js` and `powershell -ExecutionPolicy Bypass -File tools/shots.ps1 -Check`, then `tools/shots.ps1` for the store's screenshots (sample data for a new list goes in `tools/mock.js`).
+3. Run `powershell -ExecutionPolicy Bypass -File tools/pack.ps1`. It writes `JetseoNewsExtension-<version>.zip` next to the repository, its manifest without `key` (the store refuses it).
+4. **Chrome Web Store:** to keep the same id, the first upload of a new item must carry the private key of the manifest's `key`: `tools/pack.ps1 -Key <path to the .pem>` adds it as `key.pem`. That key is kept outside this repository, never committed (see `.gitignore`); later uploads go without it.
    - If the store assigns a different id, add `chrome-extension://<id>` to jetseo.ir's appSetting `ExtensionAllowedOrigins`, or sign-in will be refused.
