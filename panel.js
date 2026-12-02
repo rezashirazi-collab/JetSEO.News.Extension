@@ -1530,6 +1530,10 @@ const wikiLink = (title) => `https://fa.wikipedia.org/wiki/${encodeURIComponent(
 // Google News has no Iran edition (hl=fa&gl=IR falls back to US English), so the news tab of Google Search, last week
 const newsUrl = (q) => `https://www.google.com/search?q=${encodeURIComponent(q)}&tbm=nws&hl=fa&gl=ir&tbs=qdr:w`;
 const newsLink = (q) => `<a href="${newsUrl(q)}" target="_blank" rel="noopener">چرا؟ خبرها</a>`;
+// «مردم چه می‌پرسند؟» of an article: its title without the disambiguation («سرزمین مادری (مجموعه تلویزیونی)»), which
+// nobody types into Google. Only a trailing one: brackets inside a name are part of it. The card needs an empty .angles
+// for the answers.
+const wikiAngles = (title) => `<button class="btn ghost small" type="button" data-angles="${esc(title.replace(/\s+\([^()]*\)$/, ""))}" title="آنچه مخاطب همراه این مقاله جستجو می‌کند">مردم چه می‌پرسند؟</button>`;
 
 async function showWiki(id) {
   const modes = { rising: "رو به رشد", top: "پربازدیدترین", edits: "ویرایش داغ", missing: "انگلیسی، بدون فارسی" };
@@ -1559,7 +1563,8 @@ async function showWiki(id) {
       (edits.length ? edits.map((p) => `<article class="card">
       <h3><a href="${wikiLink(p.title)}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
       <div class="meta"><span class="badge ${p.editors >= 4 ? "late" : "watch"}">${fa(p.editors)} ویرایشگر</span><span>${fa(p.edits)} ویرایش</span>
-        <a href="${wikiLink(p.title)}?action=history" target="_blank" rel="noopener">تاریخچه</a> ${newsLink(p.title)}</div>
+        <a href="${wikiLink(p.title)}?action=history" target="_blank" rel="noopener">تاریخچه</a> ${newsLink(p.title)} ${wikiAngles(p.title)}</div>
+      <div class="angles"></div>
     </article>`).join("") : `<div class="empty">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
   } else {
     const items = data.items ?? [];
@@ -1573,7 +1578,8 @@ async function showWiki(id) {
       <h3><a href="${wikiLink(a.article)}" target="_blank" rel="noopener">${esc(title)}</a></h3>
       <div class="meta"><span class="badge">${fa(a.views)} بازدید</span>
         ${a.views >= 2 * a.base ? `<span class="badge watch">${fa(Math.round(a.views / a.base))} برابر</span>` : ""}
-        ${newsLink(title)}</div>
+        ${newsLink(title)} ${wikiAngles(title)}</div>
+      <div class="angles"></div>
     </article>`;
       }).join("") : `<div class="empty">مقاله‌ای با جهش بازدید نیست.</div>`);
   }
