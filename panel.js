@@ -94,6 +94,14 @@ function toast(text, undo) {
   toastTimer = setTimeout(() => { toastBox.hidden = true; }, undo ? 8000 : 3000);
 }
 
+// A setting that could not be saved (api.js saveNewsPrefs): every caller is an event handler that awaits it unguarded,
+// so the error ends here, and the user hears why instead of a «ذخیره شد» that never comes.
+window.addEventListener("unhandledrejection", (e) => {
+  if (e.reason?.name !== "NewsPrefsError") return;
+  e.preventDefault();
+  toast(e.reason.message);
+});
+
 function setBanner(html, bad = false) {
   banner.hidden = !html;
   banner.className = bad ? "bad" : "";
@@ -136,7 +144,8 @@ async function start() {
   // own topics the team no longer shows would hide everything: drop them (the background reads the same prefs)
   const prefs = await newsPrefs();
   const keep = prefs.topics.filter((k) => offeredTopics().some((t) => t.key === k));
-  if (state.topics && keep.length !== prefs.topics.length) await saveNewsPrefs({ topics: keep });
+  // a tidy-up the user did not ask for: one that fails must not stop the app from opening
+  if (state.topics && keep.length !== prefs.topics.length) await saveNewsPrefs({ topics: keep }).catch(() => {});
   showWhatsNew();
   if (await takeGo()) return;
   // the first time with the module (nothing of the member's own is stored yet): «what is your work here?» before the lists
@@ -315,6 +324,9 @@ function renderNav() {
 
 // the unseen coverage gaps from the background's last round (the icon's number), until «شکاف پوشش» is opened
 let gapBadge = 0;
+// when a list was last drawn (show): the refresh draws it again only once REFRESH_MS has passed since
+let shownAt = 0;
+const REFRESH_MS = 3 * 60 * 1000;
 
 function show(name) {
   // The same list drawn again («من می‌نویسم», a filter, ⟳, the 3-minute refresh): it stays where the user was reading,
@@ -335,6 +347,7 @@ function show(name) {
   // «شبکه‌های اجتماعی» is free: counted for every signed-in user
   if (name === "social") countOnce("social-open");
   const id = ++loadId;
+  shownAt = Date.now();
   renderFocus(name);
   // the list that opens says what it has to save, once it has drawn its rows
   setExport(null);
@@ -1495,7 +1508,7 @@ async function showKeywords(id) {
       return;
     }
     document.getElementById("kwperm").hidden = true;
-    list.innerHTML = `<div class="empty" id="kwwait" aria-live="off">در حال خواندن پیشنهادهای گوگل…</div>`;
+    list.innerHTML = `<div class="empty" id="kwwait">در حال خواندن پیشنهادهای گوگل…</div>`;
     const ideas = await keywordIdeas(seed, (done, all) => {
       const wait = document.getElementById("kwwait");
       if (wait && id === loadId) wait.textContent = `در حال خواندن پیشنهادهای گوگل… ${fa(done)} از ${fa(all)}`;
@@ -2244,11 +2257,20 @@ chrome.action.getBadgeText({}).then((text) => {
 });
 
 start();
-// not while the user types in a field: the redraw would take the focus
-setInterval(() => {
+// The 3-minute refresh of the module's lists.
+function refresh() {
+  // Not while the page is hidden: a full page left in a tab behind others all day would ask CoreApi for the dashboard's
+  // nine lists every 3 minutes for nobody. It is drawn again as soon as it is in sight, if stale.
+  if (document.hidden || Date.now() - shownAt < REFRESH_MS) return;
+  if (!state?.access || !["dash", "topics", "gap"].includes(tab)) return;
+  // not while the user types in a field: the redraw would take the focus
+  if (document.activeElement?.matches("input, textarea, select")) return;
   // nor while the answers of «مردم چه می‌پرسند؟» are open on a card: the redraw would take them away. The other outputs
   // of a prompt (.formats) do not hold it back: copying a prompt is what a card is for, and the list would stop
   // refreshing after the first one; they come back with the next copy.
-  if (state?.access && ["dash", "topics", "gap"].includes(tab) && !document.activeElement?.matches("input, textarea, select")
-    && !main.querySelector(".angles:not(:empty), .roles")) show(tab);
-}, 3 * 60 * 1000);
+  if (main.querySelector(".angles:not(:empty), .roles")) return;
+  show(tab);
+}
+// looked at every minute: a list a click drew again just before a 3-minute tick would otherwise wait for the next one
+setInterval(refresh, 60 * 1000);
+document.addEventListener("visibilitychange", refresh);

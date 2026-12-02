@@ -17,6 +17,13 @@ assert.strictEqual(muted(22, 7), "0,6,22,23");
 assert.strictEqual(muted(7, 22), "7,12,21");
 assert.strictEqual(muted(null, 7) + muted(9, 9), "");
 
+// a setting storage.sync refused: a NewsPrefsError that says why (panel.js shows it as a toast)
+const prefsError = (message) => api.newsPrefsError(new Error(message));
+assert.strictEqual(prefsError("QUOTA_BYTES_PER_ITEM quota exceeded").name, "NewsPrefsError");
+assert.match(prefsError("QUOTA_BYTES_PER_ITEM quota exceeded").message, /حذف کنید/);
+assert.match(prefsError("MAX_WRITE_OPERATIONS_PER_HOUR quota exceeded").message, /کمی بعد/);
+assert.match(prefsError("IO error").message, /^تنظیمات ذخیره نشد/);
+
 // «مقایسه تیتر»: the words at least half the other headlines (and two) use and ours does not; folded, no stop words
 assert.strictEqual(JSON.stringify(api.headlineGap("دلار گران شد", ["قیمت دلار در بازار", "قيمت دلار امروز", "بازار ارز و قیمت سکه"])), '[["قیمت",3],["بازار",2]]');
 
