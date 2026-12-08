@@ -86,7 +86,7 @@
     mine: { now: NOW, items: mine },
     foreign: { now: NOW, updatedAt: at(5), minSources: 2, risingHours: 6, stories: foreignStories },
     google: { trends: [["قیمت طلا", "200K+"], ["ثبت نام آزمون سراسری", "100K+"], ["پیش بینی هوای تهران", "100K+"], ["خودروی برقی", "50K+"], ["وام ازدواج", "20K+"], ["بلیت قطار", "20K+"], ["لیگ برتر", "10K+"]].map(([title, traffic]) => ({ title, traffic, news: [] })) },
-    wiki: { items: [["برف", 8400, 1200], ["آزمون_سراسری", 12600, 2100], ["خودروی_برقی", 5200, 1040], ["کهکشان", 3600, 900], ["فوتبال_در_آسیا", 2700, 900]].map(([article, views, base]) => ({ article, views, base })) },
+    wiki: { day: "2026-11-24", items: [["برف", 8400, 1200], ["آزمون_سراسری", 12600, 2100], ["خودروی_برقی", 5200, 1040], ["کهکشان", 3600, 900], ["سرزمین_مادری_(مجموعه_تلویزیونی)", 2700, 900]].map(([article, views, base]) => ({ article, views, base })) },
     // «شبکه‌های اجتماعی»: the channels' stories with media and in text, videos, the rising phrases
     social: (() => {
       const post = (n, title, views, min, perHour, kind, duration) => ({ title, url: `https://t.me/s/sample/s${n}`, at: at(min), channel: TG[n % TG.length], domain: `t.me/sample${n % TG.length}`, views, perHour, relative: perHour ? 2.6 : null, kind, duration, reactions: Math.round(views / 40) });

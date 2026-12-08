@@ -1548,6 +1548,15 @@ const newsLink = (q) => `<a href="${newsUrl(q)}" target="_blank" rel="noopener">
 // for the answers.
 const wikiAngles = (title) => `<button class="btn ghost small" type="button" data-angles="${esc(title.replace(/\s+\([^()]*\)$/, ""))}" title="آنچه مخاطب همراه این مقاله جستجو می‌کند">مردم چه می‌پرسند؟</button>`;
 
+// A ranked article's head: its place, its name, and the disambiguation («(مجموعه تلویزیونی)») in grey after it.
+const wikiHead = (place, href, title, ltr) => {
+  const [, name, kind] = title.match(/^(.*?)(\s+\([^()]*\))?$/);
+  return `<h3 class="wiki-h"${ltr ? ' dir="ltr" lang="en"' : ""}><span class="rank">${fa(place)}</span>
+    <a href="${href}" target="_blank" rel="noopener">${esc(name)}${kind ? `<span class="muted">${esc(kind)}</span>` : ""}</a></h3>`;
+};
+// the article's reads against the list's most read, as a thin bar under the card
+const wikiBar = (views, max) => `<span class="bar wiki-bar"><i style="width:${Math.max(2, Math.round((100 * views) / max))}%"></i></span>`;
+
 async function showWiki(id) {
   const modes = { rising: "رو به رشد", top: "پربازدیدترین", edits: "ویرایش داغ", missing: "انگلیسی، بدون فارسی" };
   const mode = wikiMode;
@@ -1563,11 +1572,12 @@ async function showWiki(id) {
     const enLink = (article) => `https://en.wikipedia.org/wiki/${encodeURIComponent(article)}`;
     setExport("ویکی‌پدیا انگلیسی بدون فارسی", ["مقاله", "بازدید", "لینک"], items.map((a) => [a.article.replace(/_/g, " "), a.views, enLink(a.article)]));
     list.innerHTML = `<p class="muted">پربازدیدترین مقاله‌های ویکی‌پدیای انگلیسی در ${esc(date)} که مقاله فارسی ندارند: فیلم، آدم یا رویدادی که دنیا درباره‌اش می‌خواند و هنوز به فارسی نیامده است.</p>` +
-      (items.length ? items.map((a) => `<article class="card">
-      <h3 dir="ltr" lang="en" style="text-align:left"><a href="${enLink(a.article)}" target="_blank" rel="noopener">${esc(a.article.replace(/_/g, " "))}</a></h3>
+      (items.length ? items.map((a, n) => `<article class="card">
+      ${wikiHead(n + 1, enLink(a.article), a.article.replace(/_/g, " "), true)}
       <div class="meta"><span class="badge">${fa(a.views)} بازدید</span>
         <a href="${esc(translateUrl(enLink(a.article)))}" target="_blank" rel="noopener">ترجمه مقاله</a>
         ${newsLink(a.article.replace(/_/g, " "))}</div>
+      ${wikiBar(a.views, items[0].views)}
     </article>`).join("") : `<div class="empty">همه مقاله‌های پربازدید انگلیسی این روز، مقاله فارسی دارند.</div>`);
   } else if (mode === "edits") {
     const edits = data.edits ?? [];
@@ -1584,14 +1594,18 @@ async function showWiki(id) {
     const date = new Date(data.day).toLocaleDateString("fa-IR", { timeZone: "UTC" });
     setExport(mode === "top" ? "ویکی‌پدیا پربازدیدترین" : "ویکی‌پدیا رو به رشد", ["مقاله", "بازدید", "بازدید روز قبل یا هفته قبل", "لینک"],
       items.map((a) => [a.article.replace(/_/g, " "), a.views, a.base ?? "", wikiLink(a.article)]));
+    const max = Math.max(...items.map((a) => a.views), 1);
     list.innerHTML = `<p class="muted">${mode === "top" ? "پربازدیدترین" : "مقاله‌هایی از ویکی‌پدیای فارسی که بازدیدشان دست‌کم دو برابر دیروز و هفته پیش شده،"} در ${esc(date)}.</p>` +
-      (items.length ? items.map((a) => {
+      (items.length ? items.map((a, n) => {
         const title = a.article.replace(/_/g, " ");
+        const jump = a.base ? a.views / a.base : 0;
+        // ten times the usual reads or more: something happened today, red like «دیر شده»
         return `<article class="card">
-      <h3><a href="${wikiLink(a.article)}" target="_blank" rel="noopener">${esc(title)}</a></h3>
+      ${wikiHead(n + 1, wikiLink(a.article), title)}
       <div class="meta"><span class="badge">${fa(a.views)} بازدید</span>
-        ${a.views >= 2 * a.base ? `<span class="badge watch">${fa(Math.round(a.views / a.base))} برابر</span>` : ""}
+        ${jump >= 2 ? `<span class="badge ${jump >= 10 ? "late" : "watch"}" title="در برابر ${fa(a.base)} بازدید روز قبل یا هفته قبل">${fa(Math.round(jump))} برابر</span>` : ""}
         ${newsLink(title)} ${wikiAngles(title)}</div>
+      ${wikiBar(a.views, max)}
       <div class="angles"></div>
     </article>`;
       }).join("") : `<div class="empty">مقاله‌ای با جهش بازدید نیست.</div>`);
