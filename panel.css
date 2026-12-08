@@ -299,3 +299,22 @@ h4.part a { font-weight: 400; margin-inline-start: auto }
 .card.with-poster { display: flex; gap: 10px; align-items: flex-start }
 .card.with-poster > div { flex: 1; min-width: 0 }
 .poster img { display: block; width: 96px; height: 54px; object-fit: cover; border-radius: 8px; background: var(--line) }
+
+/* «برنامه نوشتن امروز»: the dashboard's first card, full width, its rows in order of what to write first */
+.plan-card { border-top: 3px solid var(--brand) }
+.plan-intro { margin: 0 0 8px; font-size: 12px }
+.plan { list-style: none; margin: 0; padding: 0 }
+.card.plan-row { box-shadow: none; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0 }
+.card.plan-row:first-child { border-top: 0; padding-top: 0 }
+.plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px }
+.plan-head > a, .plan-head > b { flex: 0 1 auto; font-weight: 700; color: var(--text); text-decoration: none }
+.plan-head > a:hover { color: var(--brand); text-decoration: underline }
+.plan-head .rank { flex: none; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; text-align: center; font-size: 11.5px; font-weight: 700; background: var(--brand); color: #fff }
+.plan-tip { font-size: 12px; margin: 3px 0 0 }
+.plan-row .actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px }
+.plan-row .actions .btn.small { margin-inline-start: 0 }
+.plan-row .actions [data-plan-done] { margin-inline-start: auto }
+.plan-row.done .plan-head { opacity: .55 }
+.plan-row.done .plan-head > a, .plan-row.done .plan-head > b { text-decoration: line-through }
+.plan-row.done .rank { background: var(--ok) }
+.plan-more { margin: 8px 0 0; font-size: 12px; border-top: 1px dashed var(--line); padding-top: 8px }

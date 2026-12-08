@@ -133,6 +133,14 @@
     days: { solar: "۴ آذر", gregorian: "25 November", occasions: ["روز جهانی مبارزه با خشونت علیه زنان"], entries: [{ what: "درگذشت فیدل کاسترو، رهبر پیشین کوبا", ago: 10 }, { what: "امضای پیمان ضد کمینترن میان آلمان و ژاپن", ago: 90 }] },
   };
 
+  const DAYS = [DATA.days,
+    { solar: "۵ آذر", gregorian: "26 November", occasions: ["روز مقاومت بسیج"], entries: [{ what: "تأسیس دانشگاه تهران", ago: 90 }, { what: "انتشار نخستین شماره روزنامه اطلاعات", ago: 99 }] },
+    { solar: "۶ آذر", gregorian: "27 November", occasions: [], entries: [{ what: "درگذشت ژرژ پمپیدو", ago: 52 }] },
+    { solar: "۷ آذر", gregorian: "28 November", occasions: ["روز نیروی دریایی"], entries: [] },
+    { solar: "۸ آذر", gregorian: "29 November", occasions: [], entries: [{ what: "تصویب طرح تقسیم فلسطین در سازمان ملل", ago: 79 }] },
+    { solar: "۹ آذر", gregorian: "30 November", occasions: ["روز جهانی یادبود قربانیان جنگ شیمیایی"], entries: [{ what: "تولد مارک تواین", ago: 191 }] },
+    { solar: "۱۰ آذر", gregorian: "1 December", occasions: ["روز مجلس", "روز جهانی ایدز"], entries: [{ what: "شهادت آیت‌الله سید حسن مدرس", ago: 89 }] },
+    { solar: "۱۱ آذر", gregorian: "2 December", occasions: [], entries: [{ what: "تاجگذاری ناپلئون", ago: 222 }] }];
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   window.fetch = async (url, options = {}) => {
     const u = new URL(url);
@@ -143,6 +151,8 @@
     }
     const name = u.pathname.split("/").pop();
     if (name === "keywords") return json({ keywords: JSON.parse(options.body).filter((k) => KW[k] != null).map((keyword) => ({ keyword, volume: KW[keyword], informational: false })) });
+    // days?offset=n: a day of its own for each n (the dashboard's tomorrow, the week ahead)
+    if (name === "days") return json(DAYS[+(u.searchParams.get("offset") ?? 0)] ?? DAYS[0]);
     return json(DATA[name] ?? {});
   };
 
