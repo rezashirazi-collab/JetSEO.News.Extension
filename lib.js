@@ -357,16 +357,18 @@ function wikiTrend(article, trends) {
 // «برنامهٔ نوشتن امروز», the dashboard's first card: what to write now, the most pressing first, from every list the
 // member has, each with why it is here and what kind of piece it asks for. A subject in several lists is one row,
 // higher, with every reason (a story the server matched to a trend: s.trend; an article that is a trend: wikiTrend).
-// A story on a team's site or that someone marked is left out («تیم الان چه می‌نویسد» has those). A list that is null
+// A story on a team's site or that someone marked is left out («تیم الان چه می‌نویسد» has those), unless its row is in
+// keep (folded titles: the rows this member took or wrote today, which stay to show how they went). week: the days
+// after tomorrow ({ offset, occasions, entries }), two rows at most, to prepare ahead. A list that is null
 // (not asked, or the member has no module) adds nothing, so the free plan is the trends, Wikipedia, the social
 // networks and the occasions. ponytail: fixed weights, an order a person can follow; tune them here.
 const PLAN_KINDS = {
   news: { name: "خبر فوری", tip: "کوتاه و زود: تیتر، لید و دو سه پاراگراف با مهم‌ترین واقعیت‌ها." },
   explain: { name: "مطلب توضیحی", tip: "ماندگار: «چه کسی، چه چیزی، چرا حالا؟» با پاسخ پرسش‌هایی که مردم جستجو می‌کنند." },
   video: { name: "ویدئو یا عکس", tip: "کانال‌ها با تصویر گفته‌اند: نسخه تصویری یا گالری بسازید." },
-  prep: { name: "از امروز آماده کنید", tip: "مناسبت فرداست: امروز بنویسید و فردا صبح منتشر کنید." },
+  prep: { name: "از امروز آماده کنید", tip: "مناسبت پیش روست: از امروز بنویسید و صبح همان روز منتشر کنید." },
 };
-function writingPlan({ gaps, hot, tgOnly, trends, rising, social, today, tomorrow }, max = 6) {
+function writingPlan({ gaps, hot, tgOnly, trends, rising, social, today, tomorrow, week, keep }, max = 6) {
   const rows = new Map(), alias = new Map();
   const add = (title, keys, row) => {
     const folded = keys.map(newsFold).filter(Boolean);
@@ -384,7 +386,7 @@ function writingPlan({ gaps, hot, tgOnly, trends, rising, social, today, tomorro
   };
   const trendWhy = (s) => (s.trend ? [{ text: `ترند ${s.trend.source}`, tone: "trend" }] : []);
   const story = (s, score, why, promptKind = "new") => {
-    if (s.ours || s.mark) return;
+    if ((s.ours || s.mark) && !keep?.has(newsFold(s.title))) return;
     add(s.title, [s.title, s.trend?.text ?? ""], { score: score + (s.trend ? 15 : 0), why: [why, ...trendWhy(s)], kind: "news",
       href: s.items?.[0]?.url, angles: s.trend?.text ?? s.title, story: s, promptKind });
   };
@@ -418,10 +420,47 @@ function writingPlan({ gaps, hot, tgOnly, trends, rising, social, today, tomorro
   round(tomorrow).slice(0, 2).forEach((e) => add(e.what, [e.what], { score: 50, kind: "prep",
     why: [{ text: `فردا: ${fa(e.ago)}امین سالگرد`, tone: "" }], angles: e.what }));
   (tomorrow?.occasions ?? []).slice(0, 2).forEach((o) => add(o, [o], { score: 48, kind: "prep", why: [{ text: "مناسبت فردا", tone: "" }], angles: o }));
+  (week ?? []).flatMap((d) => [...(d.occasions ?? []).map((o) => [o, "مناسبت"]), ...round(d).map((e) => [e.what, `${fa(e.ago)}امین سالگرد`])]
+    .map(([what, why]) => [what, why, d.offset])).slice(0, 2)
+    .forEach(([what, why, offset]) => add(what, [what], { score: 46 - offset, kind: "prep", why: [{ text: `${fa(offset)} روز مانده · ${why}`, tone: "" }], angles: what }));
   // half the rows at most of one kind while other kinds wait: a path through the day, not six breaking stories; the
   // rest of the room goes to the next best of any kind
   const cap = Math.ceil(max / 2), picked = [], left = [];
   [...rows.values()].sort((x, y) => y.score - x.score)
     .forEach((r) => (picked.filter((p) => p.kind === r.kind).length < cap ? picked : left).push(r));
   return [...picked, ...left].slice(0, max).sort((x, y) => y.score - x.score);
+}
+
+// A plan row's article on the team's site, from the dashboard's «مطالب ما» items ({ title, url, lagMinutes,
+// firstCompetitor }): the newest whose headline has the row's words, all of them for a short subject («قیمت طلا»), three
+// of a long one (a story's headline and the article's are worded apart). null when none has.
+// ponytail: words, not meaning; a story's own «در سایت شما» (s.ours) still says «منتشر شد» when the words miss.
+function planPublished(row, items) {
+  const words = [...new Set(newsFold(row.angles || row.title).split(" ").filter((w) => w.length >= 3))];
+  if (!words.length) return null;
+  const need = Math.min(words.length, 3);
+  return (items ?? []).find((i) => {
+    const t = ` ${newsFold(i.title)} `;
+    return words.filter((w) => t.includes(` ${w} `)).length >= need;
+  }) ?? null;
+}
+
+// «خلاصه صبح» (background.js): due on the first round from prefs.briefHour on, for four hours (a computer turned on at
+// 10 still gets the 8 o'clock one, not one at 6 pm), once a day (lastDay: the day it was last told), not in «ساعت سکوت».
+function briefDue(prefs, now, lastDay) {
+  const h = now.getHours();
+  return prefs.briefHour != null && h >= prefs.briefHour && h < prefs.briefHour + 4 && !newsMuted(prefs, h)
+    && lastDay !== now.toLocaleDateString("en-CA");
+}
+
+// «کارنامه این هفته» from the plan's log ({ "2026-12-08": { done: [rows], first: [keys] } }): the last seven days' rows
+// written and published first, the days in a row with one written or more (ending today, or yesterday while today has
+// none yet), and each day's count for the little chart, the oldest first.
+function planWeek(log, today) {
+  const day = (n) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - n); return d.toLocaleDateString("en-CA"); };
+  const count = (key) => log?.[key]?.done?.length ?? 0;
+  const days = [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: day(n), done: count(day(n)) }));
+  let streak = 0;
+  for (let n = count(today) ? 0 : 1; count(day(n)); n++) streak++;
+  return { done: days.reduce((t, d) => t + d.done, 0), first: [0, 1, 2, 3, 4, 5, 6].reduce((t, n) => t + (log?.[day(n)]?.first?.length ?? 0), 0), streak, days };
 }

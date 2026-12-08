@@ -69,6 +69,35 @@ assert.strictEqual(api.writingPlan({}).length, 0);
 const many = api.writingPlan({ gaps: [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, title: `سوژه ${id}`, sources: 9 - id, items: [] })),
   rising: [{ article: "مقاله", views: 900, base: 300 }], tomorrow: { occasions: ["روز کوه"] } });
 assert.strictEqual(many.map((r) => r.kind).join(","), "news,news,news,news,explain,prep");
+// a story this member took or wrote today stays (keep), with the rest of the marked ones out; the days after tomorrow
+// add two rows at most, the nearest first
+const kept = api.writingPlan({ hot: [{ id: 1, title: "سوژه برداشته", sources: 5, recent: 3, mark: { status: "taken" }, items: [] },
+  { id: 2, title: "سوژه دیگران", sources: 5, recent: 3, mark: { status: "taken" }, items: [] }], keep: new Set([api.newsFold("سوژه برداشته")]),
+  week: [{ offset: 3, occasions: ["روز مجلس"], entries: [{ what: "رویداد", ago: 50 }] }, { offset: 5, occasions: ["روز دور"], entries: [] }] });
+assert.strictEqual(kept.map((r) => r.title).join("|"), "سوژه برداشته|روز مجلس|رویداد");
+assert.strictEqual(kept[1].why[0].text, "۳ روز مانده · مناسبت");
+
+// «منتشر شد»: the team's article by the row's words, all of a short subject, three of a long one
+const items = [{ title: "قیمت طلا امروز ۱۸ آذر", lagMinutes: -5 }, { title: "زلزله ۵ ریشتری کرمان را لرزاند؛ خسارت جانی نداشت", lagMinutes: 20 }];
+assert.strictEqual(api.planPublished({ angles: "قیمت طلا" }, items)?.lagMinutes, -5);
+assert.strictEqual(api.planPublished({ angles: "قیمت دلار" }, items), null);
+assert.strictEqual(api.planPublished({ angles: "زلزله شدید در کرمان خسارت جانی نداشت" }, items)?.lagMinutes, 20);
+assert.strictEqual(api.planPublished({ angles: "زلزله در ترکیه با خسارت" }, items), null);
+
+// «خلاصه صبح»: from its hour, for four hours, once a day, not in «ساعت سکوت», not when off
+const at = (h) => new Date(2026, 11, 8, h, 5);
+const brief = (more) => ({ briefHour: 8, quietFrom: null, quietTo: null, ...more });
+assert.strictEqual([7, 8, 11, 12].map((h) => api.briefDue(brief(), at(h), "2026-12-07")).join(), "false,true,true,false");
+assert.strictEqual(api.briefDue(brief(), at(9), "2026-12-08"), false);
+assert.strictEqual(api.briefDue(brief({ briefHour: null }), at(9), ""), false);
+assert.strictEqual(api.briefDue(brief({ quietFrom: 22, quietTo: 9 }), at(8), ""), false);
+
+// «کارنامه این هفته»: seven days' counts, and the days in a row ending today, or yesterday while today has none
+const log = { "2026-12-08": { done: [1, 2], first: ["a"] }, "2026-12-07": { done: [1] }, "2026-12-06": { done: [1, 2, 3], first: ["b", "c"] }, "2026-12-04": { done: [1] }, "2026-11-30": { done: [1] } };
+const week = api.planWeek(log, "2026-12-08");
+assert.strictEqual(JSON.stringify([week.done, week.first, week.streak, week.days.map((d) => d.done).join("")]), JSON.stringify([7, 3, 3, "0010312"]));
+assert.strictEqual(api.planWeek({ "2026-12-07": { done: [1] }, "2026-12-06": { done: [1] } }, "2026-12-08").streak, 2);
+assert.strictEqual(api.planWeek({}, "2026-12-08").streak, 0);
 
 // «خروجی»: the BOM, quoting, and no cell that Excel would run as a formula
 const csv = api.newsCsv(["تیتر", "تأخیر"], [
@@ -331,7 +360,7 @@ assert.ok(storyPrompt({ title: "Nvidia", sources: 2, items: [{ source: "Reuters"
       action: { setBadgeText: async ({ text }) => { badge.push(text); }, setBadgeBackgroundColor: async () => {}, onClicked: idle() },
     }, { get: (target, name) => target[name] ?? idle() });
     const bg = vm.createContext({ chrome, console, importScripts() {}, structuredClone });
-    for (const file of ["api.js", "background.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), bg);
+    for (const file of ["api.js", "lib.js", "background.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), bg);
     let gapStories = [{ id: 1, title: "x", mark: null, items: [{ title: "x", domain: "b.ir" }] }], hold = Promise.resolve();
     bg.newsApi = async (p) => {
       if (p === "state") return { status: 200, data: { access: { role: "member" }, sites } };
@@ -358,6 +387,18 @@ assert.ok(storyPrompt({ title: "Nvidia", sources: 2, items: [{ source: "Reuters"
     await bg.poll(false);
     assert.strictEqual(notes.length, 1);
     assert.ok(areas.local.newsSeen.notified.includes("7:2") && badge.at(-1) === "1");
+    // «خلاصه صبح»: at its hour, once a day, the plan's top three (the alerts' gap first); tomorrow's occasion is not told twice
+    areas.sync.newsPrefs = { briefHour: new Date().getHours() };
+    areas.local.newsAccount = { token: "t" };
+    bg.newsApi = async (p) => ({
+      google: { status: 200, data: { trends: [{ title: "قیمت طلا" }] } },
+      "days?offset=1": { status: 200, data: { occasions: ["روز کوه"], entries: [] } },
+    })[p] ?? (p.startsWith("alerts") ? { status: 200, data: { now: "n", gaps: [{ siteId: 7, domain: "a.ir", stories: [{ id: 5, title: "سوژه رقبا", sources: 3, competitors: ["الف"], mark: null, items: [{ title: "سوژه رقبا", domain: "b.ir" }] }] }], topics: [], telegram: [], foreign: null } } : { status: 500 });
+    const told = notes.length;
+    await bg.brief();
+    await bg.brief();
+    assert.strictEqual(notes.length, told + 1);
+    assert.strictEqual(notes.at(-1).message, ["۱. سوژه رقبا", "۲. قیمت طلا", "۳. روز کوه"].join("\n"));
   }
   const box = { hidden: true, innerHTML: "", scrollIntoView() {} };
   const ctx = vm.createContext({

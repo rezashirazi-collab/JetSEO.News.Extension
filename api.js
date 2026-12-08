@@ -123,6 +123,8 @@ async function newsPrefs() {
     // «ساعت سکوت»: hours 0-23 of this computer's clock between which nothing is notified (newsMuted); null = none
     quietFrom: prefs.quietFrom ?? null,
     quietTo: prefs.quietTo ?? null,
+    // «خلاصه صبح» (background.js, lib.js briefDue): the hour of the day's plan as a notification; null = off
+    briefHour: prefs.briefHour === undefined ? 8 : prefs.briefHour,
     // one period for the Persian story lists; before 0.10 each list had its own, and the hot stories' is kept
     hours: prefs.hours ?? prefs.topicHours ?? 6,
     topicSort: prefs.topicSort ?? "top",
