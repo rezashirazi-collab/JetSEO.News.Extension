@@ -333,3 +333,6 @@ h4.part a { font-weight: 400; margin-inline-start: auto }
 .plan-row.guide .actions [data-guide] { position: relative; overflow: visible }
 .plan-row.guide .actions [data-guide]::after { content: attr(data-guide); position: absolute; top: calc(100% + 6px); inset-inline-start: 50%; transform: translateX(50%); white-space: nowrap; font-size: 11px; font-weight: 400; padding: 1px 7px; border-radius: 8px; background: var(--brand); color: #fff; pointer-events: none }
 .plan-row.guide .actions [data-guide]::before { content: ""; position: absolute; top: calc(100% + 1px); inset-inline-start: 50%; transform: translateX(50%); border: 5px solid transparent; border-bottom-color: var(--brand); border-top: 0; pointer-events: none }
+/* «کارنامه تیم»: the asking member's row stands out */
+.team-week .bar-row.me .bar-label { font-weight: 700; color: var(--brand) }
+.team-note { margin: 6px 0 0; font-size: 12px }
