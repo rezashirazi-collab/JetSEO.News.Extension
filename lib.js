@@ -465,7 +465,7 @@ function briefDue(prefs, now, lastDay) {
 
 // «کارنامه این هفته» from the plan's log ({ "2026-12-08": { done: [rows], first: [keys] } }): the last seven days' rows
 // written and published first, the days in a row with one written or more (ending today, or yesterday while today has
-// none yet), and each day's count for the little chart, the oldest first.
+// none yet), and each day's counts (done, first) for the little chart, the oldest first.
 function planWeek(log, today) {
   const day = (n) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - n); return dayKey(d); };
   const count = (key) => log?.[key]?.done?.length ?? 0;

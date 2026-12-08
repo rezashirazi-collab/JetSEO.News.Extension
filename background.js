@@ -242,7 +242,8 @@ async function pollOnce(first) {
 
 // «خلاصه صبح»: once a day from prefs.briefHour (lib.js briefDue), the top three of the day's writing plan and tomorrow's
 // occasion, for every signed-in member: the free lists (trends, Wikipedia, occasions), and with the module the lists of
-// the alerts too. Its click opens the dashboard. Lists that do not answer leave it for the next round.
+// the alerts too. Its click opens the dashboard. It waits for the next round when none of the free lists
+// answers, or a subscriber's alerts do not: a plan without the competitors' stories would spend the day.
 async function brief() {
   const prefs = await newsPrefs();
   const { newsBriefDay } = await chrome.storage.local.get("newsBriefDay");
@@ -252,7 +253,6 @@ async function brief() {
   if (!google && !wiki && !today) return;
   const { newsState } = await chrome.storage.local.get("newsState");
   const lists = newsState?.access ? await newsAlertLists(newsState, prefs) : null;
-  // a subscriber's alerts that did not answer: tried again at the next round, not a plan without the competitors
   if (newsState?.access && !lists) return;
   const skipped = await newsSkipped();
   const plan = writingPlan({

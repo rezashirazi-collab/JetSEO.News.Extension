@@ -1128,8 +1128,9 @@ const DASH_CARDS = [
 // monthly searches of the plan's subjects (api/News/keywords, with the module), asked once a phrase for the panel's life
 const planVolumes = new Map();
 
-// The days after tomorrow (offsets 2..7) for the plan's «N روز مانده», asked once a day and kept: six requests one after
-// the other. A server that serves three days only sends its last one again for the rest, and those are dropped.
+// The days after tomorrow (offsets 2..7) for the plan's «N روز مانده»: six requests one after the other, kept for the
+// day once all have answered. A day that fails ends the list there, unkept, and is asked again on the next draw. A
+// server that serves three days only sends its last one again for the rest, and those are dropped.
 async function weekAhead() {
   const { newsWeekAhead: kept } = await chrome.storage.local.get("newsWeekAhead").catch(() => ({}));
   if (kept?.day === dayKey()) return kept.days;
