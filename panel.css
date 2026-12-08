@@ -212,6 +212,9 @@ body.page #told { margin: 12px 16px 0 }
 #whatsnew ul { margin: 6px 0 8px; padding-inline-start: 18px }
 body.page #whatsnew { max-width: 1200px; margin: 12px auto 0 }
 .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); margin-top: 6px }
+/* the dashboard cards: short names, each on one line */
+.picks.cards { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)) }
+.picks.cards label { white-space: nowrap }
 /* the full-page view: content centred, the dashboard's sections side by side */
 body.page { font-size: 14px }
 body.page .top, body.page .tabs { padding-inline: max(16px, calc((100% - 1200px) / 2)) }
@@ -333,3 +336,6 @@ h4.part a { font-weight: 400; margin-inline-start: auto }
 .plan-row.guide .actions [data-guide] { position: relative; overflow: visible }
 .plan-row.guide .actions [data-guide]::after { content: attr(data-guide); position: absolute; top: calc(100% + 6px); inset-inline-start: 50%; transform: translateX(50%); white-space: nowrap; font-size: 11px; font-weight: 400; padding: 1px 7px; border-radius: 8px; background: var(--brand); color: #fff; pointer-events: none }
 .plan-row.guide .actions [data-guide]::before { content: ""; position: absolute; top: calc(100% + 1px); inset-inline-start: 50%; transform: translateX(50%); border: 5px solid transparent; border-bottom-color: var(--brand); border-top: 0; pointer-events: none }
+/* «کارنامه تیم»: the asking member's row stands out */
+.team-week .bar-row.me .bar-label { font-weight: 700; color: var(--brand) }
+.team-note { margin: 6px 0 0; font-size: 12px }

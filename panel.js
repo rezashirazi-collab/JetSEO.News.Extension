@@ -719,6 +719,8 @@ async function showDash(id) {
   // after the last await: a list opened meanwhile must not be drawn over
   if (id !== loadId) return;
   if (!account) return signedOut();
+  // id: the card's in DASH_CARDS; a card switched off in «تنظیمات» is not drawn
+  const off = new Set(prefs.hiddenCards);
   // a list switched off in the settings is not asked for
   const paths = {
     topics: a && tabAvailable("topics") && `topics?hours=${prefs.hours}&minSources=${topicMinSources(prefs)}`,
@@ -728,15 +730,18 @@ async function showDash(id) {
     foreign: a && tabAvailable("global") && state.foreignNews && `foreign?hours=${prefs.globalHours}`,
     google: "google", wiki: "wiki?mode=rising", days: "days?offset=0", daysNext: "days?offset=1",
     social: tabAvailable("social") && `social?hours=${prefs.hours}`,
+    // «کارنامه تیم»: a server before it, or before its table, answers 404 or 503 and the card is not drawn
+    teamWeek: a && !off.has("team") && "team-week",
   };
   // the answers by name. undefined: asked and not here yet (and no last answer); null: not asked, or it failed
   const d = Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, path ? dashCache.get(path) : null]));
   d.week = dashCache.get("week");
   const wait = (...names) => names.some((name) => d[name] === undefined);
   // a section that waits for its answer is drawn as a skeleton; one without a «همه» tab, or with skeleton false, is not
-  const section = (title, go, body, skeleton = true) => dashSection(title, go, body || (skeleton && go && wait(DASH_WAITS[go]) && SKELETON));
+  // id: the card's in DASH_CARDS
+  const section = (id, title, go, body, skeleton = true) => (off.has(id) ? "" : dashSection(title, go, body || (skeleton && go && wait(DASH_WAITS[go]) && SKELETON)));
   const draw = () => {
-  const { topics, gap, tg, mine, foreign, google, wiki, days, daysNext, social } = d;
+  const { topics, gap, tg, mine, foreign, google, wiki, days, daysNext, social, teamWeek } = d;
   // «شبکه‌های اجتماعی»: the three stories most channels told, with media and without (Telegram; the videos are on the list)
   const socialTop = social ? ["media", "plain"].flatMap((mode) => socialRows(social, prefs, mode, "channels").telegram.slice(0, 3)) : null;
   const socialNote = (r) => `${r.kind === "text" ? "متن" : MEDIA_KINDS[r.kind]} · ${fa(r.channels)} کانال`;
@@ -745,7 +750,7 @@ async function showDash(id) {
   const tgOnly = tg ? newsPersonal(tg.stories, prefs) : null;
   const global = foreign ? newsGlobal(foreign.stories, prefs) : null;
   const trends = google?.trends ?? null;
-  const rising = wiki ? (wiki.items ?? []).filter((x) => x.base > 0).map((x) => ({ ...x, ratio: x.views / x.base })).sort((x, y) => y.ratio - x.ratio) : null;
+  const rising = wiki ? wikiRising(wiki.items) : null;
   const round = days ? (days.entries ?? []).filter((e) => e.ago % 5 === 0) : null;
   const mineItems = mine?.items ?? [];
   const first = mineItems.filter((i) => i.lagMinutes != null && i.lagMinutes <= 0).length;
@@ -793,7 +798,7 @@ async function showDash(id) {
 
   // «برنامهٔ نوشتن امروز» (lib.js writingPlan): drawn with what has come so far, a skeleton until the first rows. The
   // rows written today stay, the ones whose lists moved on at the end, as they were when written.
-  const today = log[planDay()] ?? {};
+  const today = log[dayKey()] ?? {};
   const done = new Map((today.done ?? []).map((r) => [r.key, r]));
   const listed = writingPlan({ gaps, hot, tgOnly, trends, rising, social: socialTop, today: days, tomorrow: daysNext, week: d.week,
     keep: new Set([...done.keys(), ...(today.started ?? [])]) });
@@ -805,6 +810,7 @@ async function showDash(id) {
     if (item && item.lagMinutes != null && item.lagMinutes <= 0 && !(today.first ?? []).includes(r.key)) {
       (today.first ??= []).push(r.key);
       changePlanDay((day) => { if (!day.first.includes(r.key)) day.first.push(r.key); });
+      if (a) newsApi(`written?key=${encodeURIComponent(r.key)}&first=true`, "POST");
     }
     return planStatus(item, r.story?.ours ?? r.ours, !!mine);
   };
@@ -818,7 +824,7 @@ async function showDash(id) {
     });
   }
   const guide = !guided && plan.length ? plan.findIndex((r) => !done.has(r.key)) : -1;
-  const week = planWeek(log, planDay());
+  const week = planWeek(log, dayKey());
   const planned = plan.filter((r) => done.has(r.key)).length;
   const planHtml = `<section class="card plan-card"><h3 class="head"><span>برنامه نوشتن امروز</span>${planned ? `<span class="badge ok">${fa(planned)} از ${fa(plan.length)} نوشته شد</span>` : ""}</h3>
     ${week.done ? `<div class="plan-week" title="از روی «نوشتم»‌های همین مرورگر"><span>این هفته: <b>${fa(week.done)}</b> مطلب از برنامه${
@@ -926,18 +932,19 @@ async function showDash(id) {
   ].filter(Boolean).join(" · ") : "";
   // what a member opened on a plan row («مردم چه می‌پرسند؟», the copied prompt's outputs) moves to the row drawn anew
   const opened = new Map([...main.querySelectorAll(".plan-row")].filter((li) => li.querySelector(".angles")?.childElementCount).map((li) => [li.dataset.planKey, li]));
-  patch(main, staleNote(topics) + planHtml
-    + (simple ? (line ? `<p class="dash-line">${line}</p>` : "") : (missed ? `<section class="card missed"><h3>جا مانده‌ها</h3><div class="tiles">${missed}</div></section>` : "")
-    + `<div class="tiles">${tiles}</div>`
+  patch(main, staleNote(topics) + (off.has("plan") ? "" : planHtml)
+    + (simple ? (line ? `<p class="dash-line">${line}</p>` : "") : (missed && !off.has("missed") ? `<section class="card missed"><h3>جا مانده‌ها</h3><div class="tiles">${missed}</div></section>` : "")
+    + (off.has("tiles") ? "" : `<div class="tiles">${tiles}</div>`)
     + (report ? `<p class="dash-acts"><button class="btn ghost small" type="button" data-copy="${esc(report)}" title="وضعیت همین لحظه (پوشش، میزها، آنچه رقبا زده‌اند، سرعت انتشار، کار اعضا) به صورت متن کپی می‌شود تا در گروه تحریریه بگذارید">کپی گزارش شیفت</button></p>` : ""))
     + `<div class="dash-grid"></div>`);
   patch(main.querySelector(".dash-grid"),
+    section("team", "کارنامه تیم (۷ روز)", "", teamWeek?.members?.length > 1 && teamCard(teamWeek.members)) +
     // «nothing waits» is said only once all three lists are here
-    section(`تیم الان چه می‌نویسد${stalledCount ? ` <span class="badge late">${fa(stalledCount)} معطل</span>` : ""}`, "", taken.length && `<ul class="need">${taken.map((s) =>
+    section("taken", `تیم الان چه می‌نویسد${stalledCount ? ` <span class="badge late">${fa(stalledCount)} معطل</span>` : ""}`, "", taken.length && `<ul class="need">${taken.map((s) =>
       dashStory(s, `${takenBadge(s, now)}${newsOnOurSite(s) ? `<span class="badge ok">در سایت شما</span>`
         : stalled(s) ? `<span class="badge late" title="«من می‌نویسم» زده شده و هنوز روی هیچ‌کدام از سایت‌های تیم نیامده است">${duration(waited(s))}، هنوز منتشر نشده</span>` : ""}`)).join("")}</ul>`) +
     // a desk's row opens the stories it has not told yet (openDesks keeps it open across the redraws)
-    section("پوشش به تفکیک میز", "topics", !simple && desks.length > 1 && `<div class="bars">${desks.map((d) => {
+    section("desks", "پوشش به تفکیک میز", "topics", !simple && desks.length > 1 && `<div class="bars">${desks.map((d) => {
       const row = `<span class="bar-label">${esc(d.name)}</span><span class="bar"><i style="width:${Math.round((100 * d.ours) / d.all)}%"></i></span>
       <span class="bar-val">${fa(d.ours)} از ${fa(d.all)}</span>`;
       return d.missing.length ? `<details class="desk" data-desk="${esc(d.name)}"${openDesks.has(d.name) ? " open" : ""}>
@@ -945,19 +952,19 @@ async function showDash(id) {
       <ul class="need">${d.missing.map((s) => dashStory(s, s.mark?.status === "taken" ? takenBadge(s, now) : "")).join("")}</ul></details>`
         : `<div class="bar-row">${row}</div>`;
     }).join("")}</div>`, !simple && !!mineS) +
-    section(`مقایسه با رسانه‌های دیگر (${fa(prefs.hours)} ساعت)`, "topics", !simple && rankHtml, !simple) +
-    section(`سوژه‌های داغ رسانه‌ها`, "topics", hot && bars(hot.slice(0, 5).map((s) => ({ label: s.title, href: s.items?.[0]?.url, value: s.sources,
+    section("rank", `مقایسه با رسانه‌های دیگر (${fa(prefs.hours)} ساعت)`, "topics", !simple && rankHtml, !simple) +
+    section("hot", `سوژه‌های داغ رسانه‌ها`, "topics", hot && bars(hot.slice(0, 5).map((s) => ({ label: s.title, href: s.items?.[0]?.url, value: s.sources,
       // beside the count, where the team stands on it: published, or a member writing it
       text: `${fa(s.sources)} منبع${s.ours ? ` <b class="has" title="در سایت شما">✓</b>` : s.mark?.status === "taken" ? ` <span title="می‌نویسد: ${esc(s.mark.by || "یکی از اعضا")}">✍</span>` : ""}` })))) +
-    section(`رقبا زده‌اند، ما نه ${gapS ? `<span class="muted" dir="ltr">${esc(gapS.domain)}</span>` : ""}`, "gap", gaps?.length && `<ul class="list">${gaps.slice(0, 3).map((s) =>
+    section("gap", `رقبا زده‌اند، ما نه ${gapS ? `<span class="muted" dir="ltr">${esc(gapS.domain)}</span>` : ""}`, "gap", gaps?.length && `<ul class="list">${gaps.slice(0, 3).map((s) =>
       `<li><a href="${safeUrl(s.items?.[0]?.url)}" target="_blank" rel="noopener">${esc(s.title)}</a> <span class="muted">رقبا: ${esc((s.competitors ?? []).join("، "))}</span></li>`).join("")}</ul>`) +
-    section(`سرعت انتشار ما (۲۴ ساعت)`, "mine", !simple && speed, !simple) +
-    section("سوژه‌های رسانه‌های خارجی", "global", global && bars(global.slice(0, 5).map((s) => ({ label: s.title, href: s.items?.[0]?.url, value: s.sources, text: `${fa(s.sources)} منبع` })))) +
-    section("ترندهای گوگل", "trends", trends && bars(trends.slice(0, 6).map((t) => ({ label: t.title, href: newsUrl(t.title), value: trafficNumber(t.traffic), text: t.traffic ? esc(t.traffic) : "" })))) +
-    section("شبکه‌های اجتماعی", "social", socialTop?.length && `<ul class="list">${socialTop.map((r) =>
+    section("speed", `سرعت انتشار ما (۲۴ ساعت)`, "mine", !simple && speed, !simple) +
+    section("global", "سوژه‌های رسانه‌های خارجی", "global", global && bars(global.slice(0, 5).map((s) => ({ label: s.title, href: s.items?.[0]?.url, value: s.sources, text: `${fa(s.sources)} منبع` })))) +
+    section("trends", "ترندهای گوگل", "trends", trends && bars(trends.slice(0, 6).map((t) => ({ label: t.title, href: newsUrl(t.title), value: trafficNumber(t.traffic), text: t.traffic ? esc(t.traffic) : "" })))) +
+    section("social", "شبکه‌های اجتماعی", "social", socialTop?.length && `<ul class="list">${socialTop.map((r) =>
       `<li><a href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a> <span class="muted">${socialNote(r)}</span></li>`).join("")}</ul>`) +
-    section("ویکی‌پدیا: رو به رشد", "wiki", rising && bars(rising.slice(0, 5).map((x) => ({ label: x.article.replace(/_/g, " "), href: wikiLink(x.article), value: x.ratio, text: `${fa(Math.round(x.ratio))} برابر` })))) +
-    section(`مناسبت‌های امروز${days?.solar ? ` (${esc(days.solar)})` : ""}`, "days", days && (round.length || days.occasions?.length) && `<ul class="list">${[
+    section("wiki", "ویکی‌پدیا: رو به رشد", "wiki", rising && bars(rising.slice(0, 5).map((x) => ({ label: x.article.replace(/_/g, " "), href: wikiLink(x.article), value: x.ratio, text: `${fa(Math.round(x.ratio))} برابر` })))) +
+    section("days", `مناسبت‌های امروز${days?.solar ? ` (${esc(days.solar)})` : ""}`, "days", days && (round.length || days.occasions?.length) && `<ul class="list">${[
       ...(days.occasions ?? []).slice(0, 3).map((o) => `<li>${esc(o)}</li>`),
       ...round.slice(0, 4).map((e) => `<li>${esc(e.what)}: <span class="muted"><b>${fa(e.ago)}امین سالگرد</b></span></li>`)].join("")}</ul>`));
   for (const li of main.querySelectorAll(".plan-row:not(.done)")) {
@@ -1051,14 +1058,13 @@ function planStatus(item, ours, known) {
 
 // The plan's log in this browser, by day: { done: [rows as written], first: [keys published before the competitors],
 // started: [keys taken from the plan] }. Five weeks are kept, for «کارنامه این هفته».
-const planDay = () => new Date().toLocaleDateString("en-CA");
 async function planLog() {
   const { newsPlanLog: log } = await chrome.storage.local.get("newsPlanLog").catch(() => ({}));
   return log ?? {};
 }
 async function changePlanDay(change) {
   const log = await planLog();
-  const day = planDay();
+  const day = dayKey();
   log[day] = { done: [], first: [], started: [], ...log[day] };
   change(log[day]);
   await chrome.storage.local.set({ newsPlanLog: Object.fromEntries(Object.entries(log).sort().slice(-35)) });
@@ -1069,14 +1075,19 @@ main.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-plan-done]");
   if (!b) return;
   const key = b.dataset.planDone;
+  let undo = false;
   await changePlanDay((day) => {
     const at = day.done.findIndex((r) => r.key === key);
-    if (at >= 0) day.done.splice(at, 1);
+    undo = at >= 0;
+    if (undo) day.done.splice(at, 1);
     else if (planRows.has(key)) {
       const { title, kind, href, angles, why, story } = planRows.get(key);
       day.done.push({ key, title, kind, href, angles, why, ours: !!story?.ours });
     }
   });
+  // for «کارنامه تیم» (with the module), before the dashboard asks for it again; a server without it changes nothing here
+  if (state?.access) await newsApi(undo ? `written?key=${encodeURIComponent(key)}&undo=true`
+    : `written?key=${encodeURIComponent(key)}&title=${encodeURIComponent(planRows.get(key)?.title ?? "")}&kind=${planRows.get(key)?.kind ?? ""}`, "POST");
   show("dash");
 });
 // «من می‌نویسم» on a row: the row stays on the plan (a taken story leaves the other lists for «تیم الان چه می‌نویسد»)
@@ -1090,14 +1101,39 @@ main.addEventListener("click", async (e) => {
   await chrome.storage.local.set({ newsPlanGuide: true });
   show("dash");
 });
+// «کارنامه تیم» (api/News/team-week): each member's rows written from the plan in seven days and published first, the
+// most written first, «شما» marked
+function teamCard(members) {
+  const max = Math.max(...members.map((m) => m.written), 1);
+  return `<div class="bars team-week">${members.map((m) => `<div class="bar-row${m.me ? " me" : ""}">
+      <span class="bar-label">${esc(m.name || "بی‌نام")}${m.me ? " (شما)" : ""}</span>
+      <span class="bar"><i style="width:${Math.round((100 * m.written) / max)}%"></i></span>
+      <span class="bar-val">${fa(m.written)} مطلب${m.first ? ` · ${fa(m.first)} اول` : ""}</span></div>`).join("")}</div>
+    <p class="muted team-note">از «نوشتم»‌های «برنامه نوشتن امروز» هر عضو؛ «اول» یعنی سایت تیم آن را زودتر از رقبا منتشر کرد.</p>`;
+}
+
+// The dashboard's cards, for «تنظیمات ← کارت‌های داشبورد» (prefs.hiddenCards); free: drawn without the module too
+// name: short, one line in the settings' columns; title: the card's heading on the dashboard, as the name's tooltip.
+const DASH_CARDS = [
+  { id: "plan", name: "برنامه نوشتن", title: "برنامه نوشتن امروز", free: true }, { id: "missed", name: "جا مانده‌ها" },
+  { id: "tiles", name: "عددهای خلاصه", free: true }, { id: "team", name: "کارنامه تیم" },
+  { id: "taken", name: "کار در دست تیم", title: "تیم الان چه می‌نویسد" }, { id: "desks", name: "پوشش میزها", title: "پوشش به تفکیک میز" },
+  { id: "rank", name: "مقایسه رسانه‌ها", title: "مقایسه با رسانه‌های دیگر" }, { id: "hot", name: "سوژه‌های داغ", title: "سوژه‌های داغ رسانه‌ها" },
+  { id: "gap", name: "رقبا زده‌اند", title: "رقبا زده‌اند، ما نه" }, { id: "speed", name: "سرعت انتشار", title: "سرعت انتشار ما" },
+  { id: "global", name: "رسانه‌های خارجی", title: "سوژه‌های رسانه‌های خارجی" }, { id: "trends", name: "ترندهای گوگل", free: true },
+  { id: "social", name: "شبکه‌های اجتماعی", free: true }, { id: "wiki", name: "ویکی‌پدیا", title: "ویکی‌پدیا: رو به رشد", free: true },
+  { id: "days", name: "مناسبت‌ها", title: "مناسبت‌های امروز", free: true },
+];
+
 // monthly searches of the plan's subjects (api/News/keywords, with the module), asked once a phrase for the panel's life
 const planVolumes = new Map();
 
-// The days after tomorrow (offsets 2..7) for the plan's «N روز مانده», asked once a day and kept: six requests one after
-// the other. A server that serves three days only sends its last one again for the rest, and those are dropped.
+// The days after tomorrow (offsets 2..7) for the plan's «N روز مانده»: six requests one after the other, kept for the
+// day once all have answered. A day that fails ends the list there, unkept, and is asked again on the next draw. A
+// server that serves three days only sends its last one again for the rest, and those are dropped.
 async function weekAhead() {
   const { newsWeekAhead: kept } = await chrome.storage.local.get("newsWeekAhead").catch(() => ({}));
-  if (kept?.day === planDay()) return kept.days;
+  if (kept?.day === dayKey()) return kept.days;
   const days = [];
   for (let offset = 2; offset <= 7; offset++) {
     const res = await newsApi(`days?offset=${offset}`);
@@ -1105,7 +1141,7 @@ async function weekAhead() {
     if (days.some((x) => x.solar === res.data.solar)) break;
     days.push({ offset, solar: res.data.solar, occasions: res.data.occasions ?? [], entries: (res.data.entries ?? []).filter((x) => x.ago % 5 === 0) });
   }
-  await chrome.storage.local.set({ newsWeekAhead: { day: planDay(), days } });
+  await chrome.storage.local.set({ newsWeekAhead: { day: dayKey(), days } });
   return days;
 }
 
@@ -1690,7 +1726,7 @@ const newsLink = (q) => `<a href="${newsUrl(q)}" target="_blank" rel="noopener">
 // «مردم چه می‌پرسند؟» of an article: its title without the disambiguation («سرزمین مادری (مجموعه تلویزیونی)»), which
 // nobody types into Google. Only a trailing one: brackets inside a name are part of it. The card needs an empty .angles
 // for the answers.
-const wikiAngles = (title) => `<button class="btn ghost small" type="button" data-angles="${esc(title.replace(/\s+\([^()]*\)$/, ""))}" title="آنچه مخاطب همراه این مقاله جستجو می‌کند">مردم چه می‌پرسند؟</button>`;
+const wikiAngles = (title) => `<button class="btn ghost small" type="button" data-angles="${esc(wikiName(title))}" title="آنچه مخاطب همراه این مقاله جستجو می‌کند">مردم چه می‌پرسند؟</button>`;
 
 // A ranked article's head: its place, its name, and the disambiguation («(مجموعه تلویزیونی)») in grey after it.
 const wikiHead = (place, href, title, ltr) => {
@@ -2345,6 +2381,12 @@ async function showSettings() {
         .map((t) => `<label class="row"><input type="checkbox" name="showtab" value="${t}" ${prefs.hiddenTabs.includes(t) ? "" : "checked"}/> ${TAB_NAMES[t]}</label>`).join("")}</div>
     </section>
     <section class="card">
+      <h3>کارت‌های داشبورد</h3>
+      <p class="muted" style="margin:0">کارت‌هایی که در «امروز» نمی‌خواهید ببینید را بردارید. کارت فهرستی که بالا برداشته‌اید خودش نمی‌آید.</p>
+      <div class="picks cards">${DASH_CARDS.filter((c) => state?.access || c.free)
+        .map((c) => `<label class="row"${c.title ? ` title="${c.title}"` : ""}><input type="checkbox" name="showcard" value="${c.id}" ${prefs.hiddenCards.includes(c.id) ? "" : "checked"}/> ${c.name}</label>`).join("")}</div>
+    </section>
+    <section class="card">
       <h3>هشدارها</h3>
       <label class="row"><input type="checkbox" id="notifyGap" ${prefs.notifyGap ? "checked" : ""}/> سوژه‌ای که رقبا زده‌اند و ما نه</label>
       <label class="row"><input type="checkbox" id="notifyWatch" ${prefs.notifyWatch ? "checked" : ""}/> سوژه‌ای با کلیدواژه تحت نظر (تیم یا خودم)</label>
@@ -2409,6 +2451,7 @@ async function showSettings() {
       quietTo: +document.getElementById("quietTo").value,
       briefHour: document.getElementById("briefHour").value === "" ? null : +document.getElementById("briefHour").value,
       hiddenTabs: [...document.querySelectorAll("input[name=showtab]:not(:checked)")].map((c) => c.value),
+      hiddenCards: [...document.querySelectorAll("input[name=showcard]:not(:checked)")].map((c) => c.value),
     });
     hiddenTabs = (await newsPrefs()).hiddenTabs;
     renderNav();

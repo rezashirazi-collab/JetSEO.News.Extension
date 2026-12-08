@@ -135,6 +135,8 @@ async function newsPrefs() {
     globalSort: prefs.globalSort ?? "top",
     // lists the user switched off in «تنظیمات» (panel.js TAB_NAMES keys)
     hiddenTabs: prefs.hiddenTabs ?? [],
+    // dashboard cards the user switched off in «تنظیمات» (panel.js DASH_CARDS ids)
+    hiddenCards: prefs.hiddenCards ?? [],
     // «نقش من» (panel.js ROLES): chosen the first time, it set hiddenTabs then; null = never asked (an older version's user)
     role: prefs.role ?? null,
     // off by default: «seen in Persian media» is a match on Latin names only, too weak to hide a story unasked

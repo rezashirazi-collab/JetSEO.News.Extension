@@ -131,6 +131,12 @@
           { text: "آزمون سراسری", channels: 3, posts: 4, ratio: 6.2, title: "زمان ثبت نام آزمون سراسری مشخص شد", url: "https://t.me/s/sample/s351", story: 351 },
         ] };
     })(),
+    // «کارنامه تیم»: the team's week of «نوشتم», the most written first; a member with none at the end
+    "team-week": { members: [
+      { name: "مریم احمدی", me: false, written: 14, first: 5, days: [2, 3, 1, 2, 3, 2, 1] },
+      { name: "سردبیر نمونه", me: true, written: 7, first: 1, days: [0, 0, 1, 0, 3, 2, 1] },
+      { name: "علی رضایی", me: false, written: 4, first: 0, days: [1, 0, 0, 2, 0, 1, 0] },
+      { name: "سارا کریمی", me: false, written: 0, first: 0, days: [0, 0, 0, 0, 0, 0, 0] }] },
     days: { solar: "۴ آذر", gregorian: "25 November", occasions: ["روز جهانی مبارزه با خشونت علیه زنان"], entries: [{ what: "درگذشت فیدل کاسترو، رهبر پیشین کوبا", ago: 10 }, { what: "امضای پیمان ضد کمینترن میان آلمان و ژاپن", ago: 90 }] },
   };
 
