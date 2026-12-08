@@ -714,7 +714,8 @@ async function showDash(id) {
   const skipped = await newsSkipped();
   const account = await newsAccount();
   const simple = !!ROLES[prefs.role]?.simple;
-  const done = await planDone();
+  const log = await planLog();
+  const { newsPlanGuide: guided } = await chrome.storage.local.get("newsPlanGuide").catch(() => ({}));
   // after the last await: a list opened meanwhile must not be drawn over
   if (id !== loadId) return;
   if (!account) return signedOut();
@@ -730,6 +731,7 @@ async function showDash(id) {
   };
   // the answers by name. undefined: asked and not here yet (and no last answer); null: not asked, or it failed
   const d = Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, path ? dashCache.get(path) : null]));
+  d.week = dashCache.get("week");
   const wait = (...names) => names.some((name) => d[name] === undefined);
   // a section that waits for its answer is drawn as a skeleton; one without a «همه» tab, or with skeleton false, is not
   const section = (title, go, body, skeleton = true) => dashSection(title, go, body || (skeleton && go && wait(DASH_WAITS[go]) && SKELETON));
@@ -789,12 +791,43 @@ async function showDash(id) {
   const covered = hot ? hot.filter((s) => s.ours).length : 0;
   const heating = hot ? hot.filter((s) => s.recent >= 2) : null;
 
-  // «برنامهٔ نوشتن امروز» (lib.js writingPlan): drawn with what has come so far, a skeleton until the first rows
-  const plan = writingPlan({ gaps, hot, tgOnly, trends, rising, social: socialTop, today: days, tomorrow: daysNext });
+  // «برنامهٔ نوشتن امروز» (lib.js writingPlan): drawn with what has come so far, a skeleton until the first rows. The
+  // rows written today stay, the ones whose lists moved on at the end, as they were when written.
+  const today = log[planDay()] ?? {};
+  const done = new Map((today.done ?? []).map((r) => [r.key, r]));
+  const listed = writingPlan({ gaps, hot, tgOnly, trends, rising, social: socialTop, today: days, tomorrow: daysNext, week: d.week,
+    keep: new Set([...done.keys(), ...(today.started ?? [])]) });
+  const plan = [...listed, ...[...done.values()].filter((r) => !listed.some((x) => x.key === r.key))];
+  planRows = new Map(listed.map((r) => [r.key, r]));
+  // a written row published before the competitors goes into the log once, for the week's «اول منتشر کردید»
+  const status = (r) => {
+    const item = mine ? planPublished(r, mineItems) : null;
+    if (item && item.lagMinutes != null && item.lagMinutes <= 0 && !(today.first ?? []).includes(r.key)) {
+      (today.first ??= []).push(r.key);
+      changePlanDay((day) => { if (!day.first.includes(r.key)) day.first.push(r.key); });
+    }
+    return planStatus(item, r.story?.ours ?? r.ours, !!mine);
+  };
+  // the subjects' monthly searches, asked once for the phrases not asked yet; the answer draws the plan again
+  const ask = a ? [...new Set(plan.map((r) => r.angles))].filter((p) => p && !planVolumes.has(p)) : [];
+  if (ask.length) {
+    ask.forEach((p) => planVolumes.set(p, 0));
+    newsApi("keywords", "POST", ask).then((res) => {
+      (res.data?.keywords ?? []).forEach((k) => planVolumes.set(k.keyword, k.volume ?? 0));
+      if (id === loadId && res.data?.keywords?.length) draw();
+    });
+  }
+  const guide = !guided && plan.length ? plan.findIndex((r) => !done.has(r.key)) : -1;
+  const week = planWeek(log, planDay());
   const planned = plan.filter((r) => done.has(r.key)).length;
   const planHtml = `<section class="card plan-card"><h3 class="head"><span>برنامه نوشتن امروز</span>${planned ? `<span class="badge ok">${fa(planned)} از ${fa(plan.length)} نوشته شد</span>` : ""}</h3>
-    ${plan.length ? `<p class="muted plan-intro">از بالا شروع کنید: هر ردیف می‌گوید چرا الان و چه نوع مطلبی. ۱. ببینید مردم چه می‌پرسند، ۲. با هوش مصنوعی پیش‌نویس بگیرید، ۳. بنویسید و «نوشتم» را بزنید.</p>
-      <ol class="plan">${plan.map((r, n) => planRow(r, n, done.has(r.key), plan.findIndex((x) => x.kind === r.kind) === n)).join("")}</ol>`
+    ${week.done ? `<div class="plan-week" title="از روی «نوشتم»‌های همین مرورگر"><span>این هفته: <b>${fa(week.done)}</b> مطلب از برنامه${
+      week.first ? ` · <b>${fa(week.first)}</b> بار اول منتشر کردید` : ""}${week.streak > 1 ? ` · <b>${fa(week.streak)}</b> روز پشت سر هم` : ""}</span>
+      <span class="week-bars" aria-hidden="true">${week.days.map((x) => `<i style="height:${Math.min(100, 20 + 16 * x.done)}%" class="${x.done ? "on" : ""}" title="${new Date(`${x.day}T12:00:00`).toLocaleDateString("fa-IR", { weekday: "long" })}: ${fa(x.done)}"></i>`).join("")}</span></div>` : ""}
+    ${plan.length ? `${guide >= 0 ? `<div class="plan-guide hint">بار اول است؟ ردیف‌ها به ترتیب اولویت‌اند. روی ردیف ${fa(guide + 1)} قدم‌ها را به ترتیب بزنید: ببینید مردم چه می‌پرسند، پیش‌نویس بگیرید، به تیم بگویید و بعد از انتشار «نوشتم» را بزنید. <button class="btn ghost small" type="button" data-plan-guide>فهمیدم</button></div>`
+      : `<p class="muted plan-intro">از بالا شروع کنید: هر ردیف می‌گوید چرا الان و چه نوع مطلبی. ۱. ببینید مردم چه می‌پرسند، ۲. با هوش مصنوعی پیش‌نویس بگیرید، ۳. بنویسید و «نوشتم» را بزنید.</p>`}
+      <ol class="plan">${plan.map((r, n) => planRow(r, n, { done: done.has(r.key), tip: plan.findIndex((x) => x.kind === r.kind && !done.has(x.key)) === n,
+        guide: n === guide, volume: planVolumes.get(r.angles), status: done.has(r.key) && status(r) })).join("")}</ol>`
       : wait("google", "wiki", "days", "topics", "gap", "tg", "social") ? SKELETON : `<p class="muted" style="margin:0">فعلاً پیشنهادی نیست؛ چند دقیقه دیگر دوباره سر بزنید.</p>`}
     ${a ? "" : `<p class="muted plan-more">با اشتراک، سوژه‌هایی که رقبا زده‌اند و شما نه، سوژه‌های داغ رسانه‌ها و آنچه فقط در تلگرام آمده هم وارد این برنامه می‌شوند. <a href="${safeUrl(state?.panelUrl)}" target="_blank" rel="noopener">خرید یا ۷ روز رایگان</a></p>`}</section>`;
 
@@ -891,6 +924,8 @@ async function showDash(id) {
     heating?.length && on("topics") ? go("topics", `${fa(heating.length)} سوژه دارد داغ می‌شود`) : "",
     tgOnly?.length && on("telegram") ? go("telegram", `${fa(tgOnly.length)} خبر فقط در تلگرام است`) : "",
   ].filter(Boolean).join(" · ") : "";
+  // what a member opened on a plan row («مردم چه می‌پرسند؟», the copied prompt's outputs) moves to the row drawn anew
+  const opened = new Map([...main.querySelectorAll(".plan-row")].filter((li) => li.querySelector(".angles")?.childElementCount).map((li) => [li.dataset.planKey, li]));
   patch(main, staleNote(topics) + planHtml
     + (simple ? (line ? `<p class="dash-line">${line}</p>` : "") : (missed ? `<section class="card missed"><h3>جا مانده‌ها</h3><div class="tiles">${missed}</div></section>` : "")
     + `<div class="tiles">${tiles}</div>`
@@ -925,17 +960,31 @@ async function showDash(id) {
     section(`مناسبت‌های امروز${days?.solar ? ` (${esc(days.solar)})` : ""}`, "days", days && (round.length || days.occasions?.length) && `<ul class="list">${[
       ...(days.occasions ?? []).slice(0, 3).map((o) => `<li>${esc(o)}</li>`),
       ...round.slice(0, 4).map((e) => `<li>${esc(e.what)}: <span class="muted"><b>${fa(e.ago)}امین سالگرد</b></span></li>`)].join("")}</ul>`));
+  for (const li of main.querySelectorAll(".plan-row:not(.done)")) {
+    const old = opened.get(li.dataset.planKey);
+    if (!old || old === li) continue;
+    old.querySelectorAll(".copied, .formats").forEach((x) => li.querySelector(".angles").before(x));
+    li.querySelector(".angles").replaceWith(old.querySelector(".angles"));
+    const asked = old.querySelector("button[data-angles]");
+    if (asked?.hidden) li.querySelector("button[data-angles]").hidden = true;
+    const copy = old.querySelector("button[data-copy]")?.dataset.copy;
+    if (copy) li.querySelector("button[data-copy]").dataset.copy = copy;
+  }
   };
 
   draw();
-  await Promise.all(Object.entries(paths).map(async ([name, path]) => {
+  await Promise.all([...Object.entries(paths).map(async ([name, path]) => {
     if (!path) return;
     const r = await newsApi(path);
     if (id !== loadId) return;
     d[name] = r.status === 200 ? r.data : null;
     if (d[name]) dashCache.set(path, d[name]);
     draw();
-  }));
+  }), weekAhead().then((w) => {
+    if (id !== loadId || !w) return;
+    dashCache.set("week", d.week = w);
+    draw();
+  })]);
   // signed out while it loaded (newsApi drops the account on a 401)
   if (id === loadId && !(await newsAccount())) return signedOut();
 }
@@ -974,32 +1023,91 @@ const dashStory = (s, badges) => `<li><a dir="auto" title="${esc(s.title)}" href
   <span class="muted">${s.sources ? `${fa(s.sources)} منبع` : s.channels ? `${fa(s.channels)} کانال` : ""}</span>${s.mark?.status === "taken" ? "" : takeButton(s)}</li>`;
 
 // A row of «برنامهٔ نوشتن امروز» (lib.js writingPlan): why now, what kind of piece, and its steps in order. A «.card»,
-// so the angles and copy handlers find its own buttons and «.angles». tip: the first row of its kind says how to write it. «نوشتم» is this browser's, for today (planDone).
+// so the angles and copy handlers find its own buttons and «.angles». o: { done, tip (the first row of its kind says
+// how to write it), guide (the first-run bubbles on its steps), volume (monthly searches of its subject), status (what
+// became of a written one) }.
 const PLAN_TONES = { news: "late", explain: "trend", video: "media", prep: "ok" };
-const planRow = (r, n, done, tip) => `<li class="card plan-row${done ? " done" : ""}">
-  <div class="plan-head"><span class="rank">${fa(n + 1)}</span>
+const planRow = (r, n, o) => {
+  const g = (text) => (o.guide ? ` data-guide="${text}"` : "");
+  return `<li class="card plan-row${o.done ? " done" : ""}${o.guide ? " guide" : ""}" data-plan-key="${esc(r.key)}">
+  <div class="plan-head"><span class="rank">${o.done ? "✓" : fa(n + 1)}</span>
     ${r.href ? `<a dir="auto" href="${safeUrl(r.href)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : `<b dir="auto">${esc(r.title)}</b>`}
-    <span class="badge ${PLAN_TONES[r.kind]}">${PLAN_KINDS[r.kind].name}</span>${r.why.map((w) => `<span class="badge ${w.tone}">${esc(w.text)}</span>`).join("")}</div>
-  ${done || !tip ? "" : `<div class="muted plan-tip">${PLAN_KINDS[r.kind].name}: ${PLAN_KINDS[r.kind].tip}</div>`}
-  <div class="actions">${done ? "" : `<button class="btn ghost small" type="button" data-angles="${esc(r.angles)}" title="آنچه مخاطب همراه این سوژه جستجو می‌کند">۱. مردم چه می‌پرسند؟</button>
-    ${promptButton(r.story ?? { title: r.title, items: r.href ? [{ title: r.title, url: r.href, source: "" }] : [] }, r.promptKind ?? "new")}
-    ${r.story ? takeButton(r.story) : ""}`}
-    <button class="btn ghost small" type="button" data-plan-done="${esc(r.key)}">${done ? "برگرداندن" : "نوشتم ✓"}</button></div>
+    <span class="badge ${PLAN_TONES[r.kind]}">${PLAN_KINDS[r.kind].name}</span>${(r.why ?? []).map((w) => `<span class="badge ${w.tone}">${esc(w.text)}</span>`).join("")}
+    ${o.volume ? `<span class="badge" title="«${esc(r.angles)}» در گوگل">${fa(o.volume)} جستجو در ماه</span>` : ""}</div>
+  ${o.done ? (o.status ? `<div class="plan-status">${o.status}</div>` : "") : o.tip ? `<div class="muted plan-tip">${PLAN_KINDS[r.kind].name}: ${PLAN_KINDS[r.kind].tip}</div>` : ""}
+  <div class="actions">${o.done ? "" : `<button class="btn ghost small" type="button" data-angles="${esc(r.angles)}" title="آنچه مخاطب همراه این سوژه جستجو می‌کند"${g("ایده تیتر")}>۱. مردم چه می‌پرسند؟</button>
+    ${promptButton(r.story ?? { title: r.title, items: r.href ? [{ title: r.title, url: r.href, source: "" }] : [] }, r.promptKind ?? "new").replace("<button ", `<button${g("پیش‌نویس آماده")} `)}
+    ${r.story ? takeButton(r.story).replace("<button ", `<button${g("به تیم بگویید")} `) : ""}`}
+    <button class="btn ghost small" type="button" data-plan-done="${esc(r.key)}"${g("بعد از انتشار")}>${o.done ? "برگرداندن" : "نوشتم ✓"}</button></div>
   <div class="angles"></div></li>`;
-// the plan's rows marked «نوشتم» today; another day starts empty
-const planDay = () => new Date().toLocaleDateString("en-CA");
-async function planDone() {
-  const { newsPlanDone: v } = await chrome.storage.local.get("newsPlanDone").catch(() => ({}));
-  return new Set(v?.day === planDay() ? v.keys : []);
+};
+// What became of a written row, from the dashboard's «مطالب ما» (lib.js planPublished): published, and how it went
+// against the competitors; or not on the site yet. item: the article, or null; known: «مطالب ما» was read.
+function planStatus(item, ours, known) {
+  if (item) return `<a href="${safeUrl(item.url)}" target="_blank" rel="noopener">منتشر شد</a> ${lagBadge(item)}`;
+  if (ours) return `<span class="badge ok">منتشر شد</span>`;
+  return known ? `<span class="muted">هنوز در سایت شما نیامده</span>` : "";
 }
+
+// The plan's log in this browser, by day: { done: [rows as written], first: [keys published before the competitors],
+// started: [keys taken from the plan] }. Five weeks are kept, for «کارنامه این هفته».
+const planDay = () => new Date().toLocaleDateString("en-CA");
+async function planLog() {
+  const { newsPlanLog: log } = await chrome.storage.local.get("newsPlanLog").catch(() => ({}));
+  return log ?? {};
+}
+async function changePlanDay(change) {
+  const log = await planLog();
+  const day = planDay();
+  log[day] = { done: [], first: [], started: [], ...log[day] };
+  change(log[day]);
+  await chrome.storage.local.set({ newsPlanLog: Object.fromEntries(Object.entries(log).sort().slice(-35)) });
+}
+// the rows last drawn, by key: «نوشتم» keeps the row as it was, so it stays on the plan when its lists move on
+let planRows = new Map();
 main.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-plan-done]");
   if (!b) return;
-  const keys = await planDone();
-  if (!keys.delete(b.dataset.planDone)) keys.add(b.dataset.planDone);
-  await chrome.storage.local.set({ newsPlanDone: { day: planDay(), keys: [...keys] } });
+  const key = b.dataset.planDone;
+  await changePlanDay((day) => {
+    const at = day.done.findIndex((r) => r.key === key);
+    if (at >= 0) day.done.splice(at, 1);
+    else if (planRows.has(key)) {
+      const { title, kind, href, angles, why, story } = planRows.get(key);
+      day.done.push({ key, title, kind, href, angles, why, ours: !!story?.ours });
+    }
+  });
   show("dash");
 });
+// «من می‌نویسم» on a row: the row stays on the plan (a taken story leaves the other lists for «تیم الان چه می‌نویسد»)
+main.addEventListener("click", (e) => {
+  const row = e.target.closest('.plan-row button[data-take][data-mark="taken"]')?.closest(".plan-row");
+  if (row) changePlanDay((day) => { if (!day.started.includes(row.dataset.planKey)) day.started.push(row.dataset.planKey); });
+});
+// the first-run bubbles, gone for good with «فهمیدم»
+main.addEventListener("click", async (e) => {
+  if (!e.target.closest("button[data-plan-guide]")) return;
+  await chrome.storage.local.set({ newsPlanGuide: true });
+  show("dash");
+});
+// monthly searches of the plan's subjects (api/News/keywords, with the module), asked once a phrase for the panel's life
+const planVolumes = new Map();
+
+// The days after tomorrow (offsets 2..7) for the plan's «N روز مانده», asked once a day and kept: six requests one after
+// the other. A server that serves three days only sends its last one again for the rest, and those are dropped.
+async function weekAhead() {
+  const { newsWeekAhead: kept } = await chrome.storage.local.get("newsWeekAhead").catch(() => ({}));
+  if (kept?.day === planDay()) return kept.days;
+  const days = [];
+  for (let offset = 2; offset <= 7; offset++) {
+    const res = await newsApi(`days?offset=${offset}`);
+    if (res.status !== 200) return days.length ? days : null;
+    if (days.some((x) => x.solar === res.data.solar)) break;
+    days.push({ offset, solar: res.data.solar, occasions: res.data.occasions ?? [], entries: (res.data.entries ?? []).filter((x) => x.ago % 5 === 0) });
+  }
+  await chrome.storage.local.set({ newsWeekAhead: { day: planDay(), days } });
+  return days;
+}
 
 // Horizontal bars, longest = the largest value. rows: { label, href, value, text }; text is already escaped.
 function bars(rows) {
@@ -1408,10 +1516,13 @@ function modeBar(modes, current, pick, extra = "") {
 }
 
 // The suggestions as links, each without base, the phrase they were asked for: «گنو پتریاشویلی خداحافظی» → «خداحافظی»
-function angleChips(angles, base, heading = "مردم این‌ها را هم جستجو می‌کنند") {
+// volumes: monthly searches by phrase (api/News/keywords, with the module); the most searched is offered for the headline
+function angleChips(angles, base, heading = "مردم این‌ها را هم جستجو می‌کنند", volumes = null) {
   const short = (s) => s.replace(base, "").trim() || s;
-  return `<div class="sub">${heading}</div><div class="chips">${angles.map((s) =>
-    `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(s)}&hl=fa" target="_blank" rel="noopener" title="${esc(s)}">${esc(short(s))}</a>`).join("")}</div>`;
+  const best = volumes?.size ? [...volumes].sort((x, y) => y[1] - x[1])[0] : null;
+  return `${best ? `<div class="sub">پرجستجوترین برای تیتر: <b>${esc(best[0])}</b> (${fa(best[1])} جستجو در ماه)</div>` : ""}<div class="sub">${heading}</div><div class="chips">${angles.map((s) =>
+    `<a class="chip" href="https://www.google.com/search?q=${encodeURIComponent(s)}&hl=fa" target="_blank" rel="noopener" title="${esc(s)}">${esc(short(s))}${
+      volumes?.get(s) ? ` <small class="muted">${fa(volumes.get(s))}</small>` : ""}</a>`).join("")}</div>`;
 }
 
 // Google's autocomplete for a phrase: what readers search along with it, i.e. the angles worth writing.
@@ -2096,6 +2207,11 @@ main.addEventListener("click", async (e) => {
   card.querySelector(".angles").innerHTML = angles.length ? angleChips(angles, q) : `<div class="muted">گوگل برای این سوژه جستجوی مرتبطی پیشنهاد نمی‌دهد.</div>`;
   b.hidden = true;
   addAngles(card, angles);
+  // with the module, how often each is searched a month, and the most searched for the headline
+  if (!state?.access || !angles.length) return;
+  const res = await newsApi("keywords", "POST", angles);
+  const volumes = new Map((res.data?.keywords ?? []).filter((k) => k.volume).map((k) => [k.keyword, k.volume]));
+  if (volumes.size && card.isConnected) card.querySelector(".angles").innerHTML = angleChips(angles, q, undefined, volumes);
 });
 
 // «رد شد» on a gap story: gone from the list and the alerts, with a way back until the list is drawn again.
@@ -2237,6 +2353,9 @@ async function showSettings() {
       <label class="row">ساعت سکوت: از
         <select id="quietFrom" aria-label="شروع ساعت سکوت"><option value="">خاموش</option>${hourOptions(prefs.quietFrom)}</select> تا
         <select id="quietTo" aria-label="پایان ساعت سکوت">${hourOptions(prefs.quietTo ?? 7)}</select></label>
+      <label class="row">خلاصه صبح، ساعت
+        <select id="briefHour" aria-label="ساعت خلاصه صبح"><option value="">خاموش</option>${hourOptions(prefs.briefHour)}</select></label>
+      <p class="muted" style="margin:0">هر روز یک اعلان با سه ردیف اول «برنامه نوشتن امروز» و مناسبت فردا. اگر رایانه آن ساعت خاموش باشد، تا چهار ساعت بعد می‌آید.</p>
       <p class="muted" style="margin:0">در ساعت سکوت (به ساعت همین رایانه) اعلانی نمی‌آید و آنچه در آن فاصله آمده بعداً هم اعلان نمی‌شود؛ عدد روی آیکون و فهرست‌ها سر جایشان‌اند. اعلانِ یک سوژه دکمه «من می‌نویسم» دارد.</p>
       <p class="muted" style="margin:0">هر ۵ دقیقه بررسی می‌شود، تا وقتی کروم باز است.</p>
     </section>
@@ -2288,6 +2407,7 @@ async function showSettings() {
       notifyUnclaimed: document.getElementById("notifyUnclaimed").checked,
       quietFrom: quietFrom === "" ? null : +quietFrom,
       quietTo: +document.getElementById("quietTo").value,
+      briefHour: document.getElementById("briefHour").value === "" ? null : +document.getElementById("briefHour").value,
       hiddenTabs: [...document.querySelectorAll("input[name=showtab]:not(:checked)")].map((c) => c.value),
     });
     hiddenTabs = (await newsPrefs()).hiddenTabs;

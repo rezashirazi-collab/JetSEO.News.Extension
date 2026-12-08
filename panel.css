@@ -318,3 +318,18 @@ h4.part a { font-weight: 400; margin-inline-start: auto }
 .plan-row.done .plan-head > a, .plan-row.done .plan-head > b { text-decoration: line-through }
 .plan-row.done .rank { background: var(--ok) }
 .plan-more { margin: 8px 0 0; font-size: 12px; border-top: 1px dashed var(--line); padding-top: 8px }
+/* a written row: what became of it on the team's site */
+.plan-status { font-size: 12px; margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center }
+.plan-row.done .actions { margin-top: 2px }
+/* «کارنامه این هفته»: the week's numbers and a bar a day, today last */
+.plan-week { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); font-size: 12px }
+.week-bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 22px; flex: none }
+.week-bars i { width: 7px; border-radius: 2px; background: var(--line) }
+.week-bars i.on { background: var(--ok) }
+/* the first-run guide: a box above the plan, and a bubble under each step of its first row */
+.plan-guide { margin: 0 0 8px; font-size: 12px }
+.plan-guide .btn { margin-inline-start: 6px }
+.plan-row.guide .actions { margin-bottom: 26px }
+.plan-row.guide .actions [data-guide] { position: relative; overflow: visible }
+.plan-row.guide .actions [data-guide]::after { content: attr(data-guide); position: absolute; top: calc(100% + 6px); inset-inline-start: 50%; transform: translateX(50%); white-space: nowrap; font-size: 11px; font-weight: 400; padding: 1px 7px; border-radius: 8px; background: var(--brand); color: #fff; pointer-events: none }
+.plan-row.guide .actions [data-guide]::before { content: ""; position: absolute; top: calc(100% + 1px); inset-inline-start: 50%; transform: translateX(50%); border: 5px solid transparent; border-bottom-color: var(--brand); border-top: 0; pointer-events: none }

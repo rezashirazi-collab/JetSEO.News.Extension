@@ -70,6 +70,7 @@
   const mine = [-6, 12, 0, 35, null, 48, -3, 9, null, 21, 64, -10].map((lag, n) => ({ title: stories[n % stories.length].title, url: `https://yournews.example/news/${n}`, at: at(60 + n * 55),
     lagMinutes: lag, firstCompetitor: lag == null ? null : SRC["abptsj"[n % 6]][0] }));
   const KW = {
+    "قیمت طلا": 201000, "خودروی برقی": 33100, "ثبت نام آزمون سراسری": 90500,
     "زمان واریز یارانه آذر": 135000, "یارانه آذر کی واریز میشود": 90500, "یارانه چیست": 6600, "چرا یارانه من قطع شد": 40500, "علت قطع یارانه": 33100,
     "یارانه نقدی چقدر است": 27100, "آیا یارانه افزایش می یابد": 14800, "چگونه یارانه بگیریم": 9900, "نتیجه اعتراض به قطع یارانه": 12100, "یارانه امروز": 74000,
     "آخرین اخبار یارانه": 49500, "مبلغ یارانه دهک ها چقدر است": 18100, "کالابرگ یارانه چیست": 22200, "یارانه معیشتی کی واریز میشود": 60500, "استعلام یارانه با کد ملی": 110000,
@@ -165,6 +166,13 @@
   window.chrome = {
     storage: {
       local: area({ newsAccount: { token: "sample", userName: "سردبیر نمونه" }, newsVersionSeen: VERSION, newsSeen: { started: true },
+        // «برنامه نوشتن امروز»: a week of «نوشتم», today's one published (its article is in «مطالب ما»)
+        newsPlanLog: (() => {
+          const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("en-CA"); };
+          const row = (key) => ({ key, title: key, kind: "explain", angles: key, why: [{ text: "ترند گوگل", tone: "trend" }] });
+          return { [day(4)]: { done: [row("a")] }, [day(2)]: { done: [row("a"), row("b"), row("c")], first: ["a"] }, [day(1)]: { done: [row("a"), row("b")] },
+            [day(0)]: { done: [row("خودروی برقی")], first: [] } };
+        })(),
         newsTopicSeen: stories.filter((s) => s.id !== 5 && s.id !== 10).map((s) => String(s.id)) }),
       // a role already chosen: an empty area is a first run, and the dashboard shot would be the «نقش من» question
       sync: area({ newsPrefs: { role: "chief" } }),
