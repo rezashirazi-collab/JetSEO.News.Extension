@@ -390,11 +390,16 @@ assert.ok(storyPrompt({ title: "Nvidia", sources: 2, items: [{ source: "Reuters"
     // «خلاصه صبح»: at its hour, once a day, the plan's top three (the alerts' gap first); tomorrow's occasion is not told twice
     areas.sync.newsPrefs = { briefHour: new Date().getHours() };
     areas.local.newsAccount = { token: "t" };
+    let alertsDown = true;
     bg.newsApi = async (p) => ({
       google: { status: 200, data: { trends: [{ title: "قیمت طلا" }] } },
       "days?offset=1": { status: 200, data: { occasions: ["روز کوه"], entries: [] } },
-    })[p] ?? (p.startsWith("alerts") ? { status: 200, data: { now: "n", gaps: [{ siteId: 7, domain: "a.ir", stories: [{ id: 5, title: "سوژه رقبا", sources: 3, competitors: ["الف"], mark: null, items: [{ title: "سوژه رقبا", domain: "b.ir" }] }] }], topics: [], telegram: [], foreign: null } } : { status: 500 });
+    })[p] ?? (p.startsWith("alerts") ? alertsDown ? { status: 0 } : { status: 200, data: { now: "n", gaps: [{ siteId: 7, domain: "a.ir", stories: [{ id: 5, title: "سوژه رقبا", sources: 3, competitors: ["الف"], mark: null, items: [{ title: "سوژه رقبا", domain: "b.ir" }] }] }], topics: [], telegram: [], foreign: null } } : { status: 500 });
     const told = notes.length;
+    // a subscriber's alerts that do not answer: no brief yet, the day not spent
+    await bg.brief();
+    assert.ok(notes.length === told && !areas.local.newsBriefDay);
+    alertsDown = false;
     await bg.brief();
     await bg.brief();
     assert.strictEqual(notes.length, told + 1);

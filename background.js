@@ -252,6 +252,8 @@ async function brief() {
   if (!google && !wiki && !today) return;
   const { newsState } = await chrome.storage.local.get("newsState");
   const lists = newsState?.access ? await newsAlertLists(newsState, prefs) : null;
+  // a subscriber's alerts that did not answer: tried again at the next round, not a plan without the competitors
+  if (newsState?.access && !lists) return;
   const skipped = await newsSkipped();
   const plan = writingPlan({
     gaps: lists?.gaps.flatMap(({ site, stories }) => newsPersonal(stories, prefs).filter((s) => !skipped.has(`${site.id}:${s.id}`))),
