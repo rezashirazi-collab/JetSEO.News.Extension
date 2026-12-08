@@ -1554,6 +1554,15 @@ const wikiHead = (place, href, title, ltr) => {
   return `<h3 class="wiki-h"${ltr ? ' dir="ltr" lang="en"' : ""}><span class="rank">${fa(place)}</span>
     <a href="${href}" target="_blank" rel="noopener">${esc(name)}${kind ? `<span class="muted">${esc(kind)}</span>` : ""}</a></h3>`;
 };
+// A Persian article's card with its picture and first sentence when the server sent them (api/News/wiki, from Wikipedia).
+// The picture is on a Wikimedia host (thumb. or upload.wikimedia.org), filtered in Iran: one that does not load is taken
+// away (main's "error" listener), so the card is then drawn as one without a picture. Lazy and with no referrer, like a
+// video's.
+const wikiCard = (a, href, head, body) => `<article class="card${a.thumb ? " with-poster" : ""}">
+    ${a.thumb ? `<a class="poster wiki" href="${href}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="${safeUrl(a.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="64" height="64" /></a>` : ""}
+    <div>${head}${a.summary ? `<p class="wiki-sum">${esc(a.summary)}</p>` : ""}${body}</div></article>`;
+// error does not bubble, hence the capture
+main.addEventListener("error", (e) => { if (e.target.matches?.(".poster.wiki img")) e.target.parentElement.remove(); }, true);
 // the article's reads against the list's most read, as a thin bar under the card
 const wikiBar = (views, max) => `<span class="bar wiki-bar"><i style="width:${Math.max(2, Math.round((100 * views) / max))}%"></i></span>`;
 
@@ -1583,12 +1592,11 @@ async function showWiki(id) {
     const edits = data.edits ?? [];
     setExport("ویکی‌پدیا ویرایش داغ", ["مقاله", "ویرایشگر", "ویرایش", "لینک"], edits.map((p) => [p.title, p.editors, p.edits, wikiLink(p.title)]));
     list.innerHTML = `<p class="muted">مقاله‌هایی از ویکی‌پدیای فارسی که در ۳ ساعت اخیر چند نفر ویرایششان کرده‌اند (بدون ربات‌ها).</p>` +
-      (edits.length ? edits.map((p) => `<article class="card">
-      <h3><a href="${wikiLink(p.title)}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>
+      (edits.length ? edits.map((p) => wikiCard(p, wikiLink(p.title), `
+      <h3><a href="${wikiLink(p.title)}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>`, `
       <div class="meta"><span class="badge ${p.editors >= 4 ? "late" : "watch"}">${fa(p.editors)} ویرایشگر</span><span>${fa(p.edits)} ویرایش</span>
         <a href="${wikiLink(p.title)}?action=history" target="_blank" rel="noopener">تاریخچه</a> ${newsLink(p.title)} ${wikiAngles(p.title)}</div>
-      <div class="angles"></div>
-    </article>`).join("") : `<div class="empty">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
+      <div class="angles"></div>`)).join("") : `<div class="empty">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
   } else {
     const items = data.items ?? [];
     const date = new Date(data.day).toLocaleDateString("fa-IR", { timeZone: "UTC" });
@@ -1600,14 +1608,13 @@ async function showWiki(id) {
         const title = a.article.replace(/_/g, " ");
         const jump = a.base ? a.views / a.base : 0;
         // ten times the usual reads or more: something happened today, red like «دیر شده»
-        return `<article class="card">
-      ${wikiHead(n + 1, wikiLink(a.article), title)}
+        return wikiCard(a, wikiLink(a.article), `
+      ${wikiHead(n + 1, wikiLink(a.article), title)}`, `
       <div class="meta"><span class="badge">${fa(a.views)} بازدید</span>
         ${jump >= 2 ? `<span class="badge ${jump >= 10 ? "late" : "watch"}" title="در برابر ${fa(a.base)} بازدید روز قبل یا هفته قبل">${fa(Math.round(jump))} برابر</span>` : ""}
         ${newsLink(title)} ${wikiAngles(title)}</div>
       ${wikiBar(a.views, max)}
-      <div class="angles"></div>
-    </article>`;
+      <div class="angles"></div>`);
       }).join("") : `<div class="empty">مقاله‌ای با جهش بازدید نیست.</div>`);
   }
 }
