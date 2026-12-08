@@ -750,7 +750,7 @@ async function showDash(id) {
   const tgOnly = tg ? newsPersonal(tg.stories, prefs) : null;
   const global = foreign ? newsGlobal(foreign.stories, prefs) : null;
   const trends = google?.trends ?? null;
-  const rising = wiki ? (wiki.items ?? []).filter((x) => x.base > 0).map((x) => ({ ...x, ratio: x.views / x.base })).sort((x, y) => y.ratio - x.ratio) : null;
+  const rising = wiki ? wikiRising(wiki.items) : null;
   const round = days ? (days.entries ?? []).filter((e) => e.ago % 5 === 0) : null;
   const mineItems = mine?.items ?? [];
   const first = mineItems.filter((i) => i.lagMinutes != null && i.lagMinutes <= 0).length;
@@ -798,7 +798,7 @@ async function showDash(id) {
 
   // «برنامهٔ نوشتن امروز» (lib.js writingPlan): drawn with what has come so far, a skeleton until the first rows. The
   // rows written today stay, the ones whose lists moved on at the end, as they were when written.
-  const today = log[planDay()] ?? {};
+  const today = log[dayKey()] ?? {};
   const done = new Map((today.done ?? []).map((r) => [r.key, r]));
   const listed = writingPlan({ gaps, hot, tgOnly, trends, rising, social: socialTop, today: days, tomorrow: daysNext, week: d.week,
     keep: new Set([...done.keys(), ...(today.started ?? [])]) });
@@ -824,7 +824,7 @@ async function showDash(id) {
     });
   }
   const guide = !guided && plan.length ? plan.findIndex((r) => !done.has(r.key)) : -1;
-  const week = planWeek(log, planDay());
+  const week = planWeek(log, dayKey());
   const planned = plan.filter((r) => done.has(r.key)).length;
   const planHtml = `<section class="card plan-card"><h3 class="head"><span>برنامه نوشتن امروز</span>${planned ? `<span class="badge ok">${fa(planned)} از ${fa(plan.length)} نوشته شد</span>` : ""}</h3>
     ${week.done ? `<div class="plan-week" title="از روی «نوشتم»‌های همین مرورگر"><span>این هفته: <b>${fa(week.done)}</b> مطلب از برنامه${
@@ -1058,14 +1058,13 @@ function planStatus(item, ours, known) {
 
 // The plan's log in this browser, by day: { done: [rows as written], first: [keys published before the competitors],
 // started: [keys taken from the plan] }. Five weeks are kept, for «کارنامه این هفته».
-const planDay = () => new Date().toLocaleDateString("en-CA");
 async function planLog() {
   const { newsPlanLog: log } = await chrome.storage.local.get("newsPlanLog").catch(() => ({}));
   return log ?? {};
 }
 async function changePlanDay(change) {
   const log = await planLog();
-  const day = planDay();
+  const day = dayKey();
   log[day] = { done: [], first: [], started: [], ...log[day] };
   change(log[day]);
   await chrome.storage.local.set({ newsPlanLog: Object.fromEntries(Object.entries(log).sort().slice(-35)) });
@@ -1114,12 +1113,16 @@ function teamCard(members) {
 }
 
 // The dashboard's cards, for «تنظیمات ← کارت‌های داشبورد» (prefs.hiddenCards); free: drawn without the module too
+// name: short, one line in the settings' columns; title: the card's heading on the dashboard, as the name's tooltip.
 const DASH_CARDS = [
-  { id: "plan", name: "برنامه نوشتن امروز", free: true }, { id: "missed", name: "جا مانده‌ها" }, { id: "tiles", name: "عددهای خلاصه", free: true },
-  { id: "team", name: "کارنامه تیم" }, { id: "taken", name: "تیم الان چه می‌نویسد" }, { id: "desks", name: "پوشش به تفکیک میز" },
-  { id: "rank", name: "مقایسه با رسانه‌های دیگر" }, { id: "hot", name: "سوژه‌های داغ رسانه‌ها" }, { id: "gap", name: "رقبا زده‌اند، ما نه" },
-  { id: "speed", name: "سرعت انتشار ما" }, { id: "global", name: "سوژه‌های رسانه‌های خارجی" }, { id: "trends", name: "ترندهای گوگل", free: true },
-  { id: "social", name: "شبکه‌های اجتماعی", free: true }, { id: "wiki", name: "ویکی‌پدیا: رو به رشد", free: true }, { id: "days", name: "مناسبت‌های امروز", free: true },
+  { id: "plan", name: "برنامه نوشتن", title: "برنامه نوشتن امروز", free: true }, { id: "missed", name: "جا مانده‌ها" },
+  { id: "tiles", name: "عددهای خلاصه", free: true }, { id: "team", name: "کارنامه تیم" },
+  { id: "taken", name: "کار در دست تیم", title: "تیم الان چه می‌نویسد" }, { id: "desks", name: "پوشش میزها", title: "پوشش به تفکیک میز" },
+  { id: "rank", name: "مقایسه رسانه‌ها", title: "مقایسه با رسانه‌های دیگر" }, { id: "hot", name: "سوژه‌های داغ", title: "سوژه‌های داغ رسانه‌ها" },
+  { id: "gap", name: "رقبا زده‌اند", title: "رقبا زده‌اند، ما نه" }, { id: "speed", name: "سرعت انتشار", title: "سرعت انتشار ما" },
+  { id: "global", name: "رسانه‌های خارجی", title: "سوژه‌های رسانه‌های خارجی" }, { id: "trends", name: "ترندهای گوگل", free: true },
+  { id: "social", name: "شبکه‌های اجتماعی", free: true }, { id: "wiki", name: "ویکی‌پدیا", title: "ویکی‌پدیا: رو به رشد", free: true },
+  { id: "days", name: "مناسبت‌ها", title: "مناسبت‌های امروز", free: true },
 ];
 
 // monthly searches of the plan's subjects (api/News/keywords, with the module), asked once a phrase for the panel's life
@@ -1129,7 +1132,7 @@ const planVolumes = new Map();
 // the other. A server that serves three days only sends its last one again for the rest, and those are dropped.
 async function weekAhead() {
   const { newsWeekAhead: kept } = await chrome.storage.local.get("newsWeekAhead").catch(() => ({}));
-  if (kept?.day === planDay()) return kept.days;
+  if (kept?.day === dayKey()) return kept.days;
   const days = [];
   for (let offset = 2; offset <= 7; offset++) {
     const res = await newsApi(`days?offset=${offset}`);
@@ -1137,7 +1140,7 @@ async function weekAhead() {
     if (days.some((x) => x.solar === res.data.solar)) break;
     days.push({ offset, solar: res.data.solar, occasions: res.data.occasions ?? [], entries: (res.data.entries ?? []).filter((x) => x.ago % 5 === 0) });
   }
-  await chrome.storage.local.set({ newsWeekAhead: { day: planDay(), days } });
+  await chrome.storage.local.set({ newsWeekAhead: { day: dayKey(), days } });
   return days;
 }
 
@@ -1722,7 +1725,7 @@ const newsLink = (q) => `<a href="${newsUrl(q)}" target="_blank" rel="noopener">
 // «مردم چه می‌پرسند؟» of an article: its title without the disambiguation («سرزمین مادری (مجموعه تلویزیونی)»), which
 // nobody types into Google. Only a trailing one: brackets inside a name are part of it. The card needs an empty .angles
 // for the answers.
-const wikiAngles = (title) => `<button class="btn ghost small" type="button" data-angles="${esc(title.replace(/\s+\([^()]*\)$/, ""))}" title="آنچه مخاطب همراه این مقاله جستجو می‌کند">مردم چه می‌پرسند؟</button>`;
+const wikiAngles = (title) => `<button class="btn ghost small" type="button" data-angles="${esc(wikiName(title))}" title="آنچه مخاطب همراه این مقاله جستجو می‌کند">مردم چه می‌پرسند؟</button>`;
 
 // A ranked article's head: its place, its name, and the disambiguation («(مجموعه تلویزیونی)») in grey after it.
 const wikiHead = (place, href, title, ltr) => {
@@ -2379,8 +2382,8 @@ async function showSettings() {
     <section class="card">
       <h3>کارت‌های داشبورد</h3>
       <p class="muted" style="margin:0">کارت‌هایی که در «امروز» نمی‌خواهید ببینید را بردارید. کارت فهرستی که بالا برداشته‌اید خودش نمی‌آید.</p>
-      <div class="picks">${DASH_CARDS.filter((c) => state?.access || c.free)
-        .map((c) => `<label class="row"><input type="checkbox" name="showcard" value="${c.id}" ${prefs.hiddenCards.includes(c.id) ? "" : "checked"}/> ${c.name}</label>`).join("")}</div>
+      <div class="picks cards">${DASH_CARDS.filter((c) => state?.access || c.free)
+        .map((c) => `<label class="row"${c.title ? ` title="${c.title}"` : ""}><input type="checkbox" name="showcard" value="${c.id}" ${prefs.hiddenCards.includes(c.id) ? "" : "checked"}/> ${c.name}</label>`).join("")}</div>
     </section>
     <section class="card">
       <h3>هشدارها</h3>

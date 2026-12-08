@@ -343,10 +343,20 @@ function socialWords(data, prefs) {
     .map((w) => ({ ...w, watch: prefs.watch.some((x) => newsMatches(newsFold(w.text), x)) }));
 }
 
-// «ویکی‌پدیا»: the Google trend an article is, if any. Its name without the disambiguation («(مجموعه تلویزیونی)»),
-// folded, and a trend whose words hold it whole or that it holds whole; names under 3 letters match nothing.
+// A local day as "2026-12-08": the key of the plan's log, the brief's day and what is kept a day.
+const dayKey = (date = new Date()) => date.toLocaleDateString("en-CA");
+
+// A Wikipedia article's name as people write it: spaces for underscores, without the disambiguation («(مجموعه تلویزیونی)»).
+const wikiName = (article) => String(article).replace(/_/g, " ").replace(/\s+\([^()]*\)$/, "");
+
+// «رو به رشد» (api/News/wiki?mode=rising items), the most jumped first, each with ratio: its reads against the day's or
+// the week's before. An article with no reads before has no ratio and is left out.
+const wikiRising = (items) => (items ?? []).filter((x) => x.base > 0).map((x) => ({ ...x, ratio: x.views / x.base })).sort((x, y) => y.ratio - x.ratio);
+
+// «ویکی‌پدیا»: the Google trend an article is, if any. Its name (wikiName), folded, and a trend whose words hold it
+// whole or that it holds whole; names under 3 letters match nothing.
 function wikiTrend(article, trends) {
-  const name = newsFold(String(article).replace(/_/g, " ").replace(/\s+\([^()]*\)$/, ""));
+  const name = newsFold(wikiName(article));
   if (name.length < 3) return null;
   return (trends ?? []).find((t) => {
     const f = newsFold(t.title);
@@ -401,11 +411,11 @@ function writingPlan({ gaps, hot, tgOnly, trends, rising, social, today, tomorro
     why: [{ text: `ترند گوگل${t.traffic ? ` · ${t.traffic}` : ""}`, tone: "trend" }],
     href: `https://www.google.com/search?q=${encodeURIComponent(t.title)}&hl=fa`, angles: t.title }));
   (rising ?? []).slice(0, 5).forEach((a) => {
-    const title = a.article.replace(/_/g, " ");
-    const name = title.replace(/\s+\([^()]*\)$/, "");
+    const name = wikiName(a.article);
     const trend = wikiTrend(a.article, trends);
-    add(title, [name, trend?.title ?? ""], { score: 60 + Math.min(Math.round(a.views / a.base), 20), kind: "explain",
-      why: [{ text: `ویکی‌پدیا: ${fa(Math.round(a.views / a.base))} برابر`, tone: "trend" }],
+    const jump = Math.round(a.views / a.base);
+    add(a.article.replace(/_/g, " "), [name, trend?.title ?? ""], { score: 60 + Math.min(jump, 20), kind: "explain",
+      why: [{ text: `ویکی‌پدیا: ${fa(jump)} برابر`, tone: "trend" }],
       href: `https://fa.wikipedia.org/wiki/${encodeURIComponent(a.article)}`, angles: name });
     // a trend and a rising article: the reader wants the background, so the piece is the explainer
     const row = alias.get(newsFold(name));
@@ -450,17 +460,18 @@ function planPublished(row, items) {
 function briefDue(prefs, now, lastDay) {
   const h = now.getHours();
   return prefs.briefHour != null && h >= prefs.briefHour && h < prefs.briefHour + 4 && !newsMuted(prefs, h)
-    && lastDay !== now.toLocaleDateString("en-CA");
+    && lastDay !== dayKey(now);
 }
 
 // «کارنامه این هفته» from the plan's log ({ "2026-12-08": { done: [rows], first: [keys] } }): the last seven days' rows
 // written and published first, the days in a row with one written or more (ending today, or yesterday while today has
 // none yet), and each day's count for the little chart, the oldest first.
 function planWeek(log, today) {
-  const day = (n) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - n); return d.toLocaleDateString("en-CA"); };
+  const day = (n) => { const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - n); return dayKey(d); };
   const count = (key) => log?.[key]?.done?.length ?? 0;
-  const days = [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: day(n), done: count(day(n)) }));
+  const days = [6, 5, 4, 3, 2, 1, 0].map((n) => ({ day: day(n), done: count(day(n)), first: log?.[day(n)]?.first?.length ?? 0 }));
   let streak = 0;
   for (let n = count(today) ? 0 : 1; count(day(n)); n++) streak++;
-  return { done: days.reduce((t, d) => t + d.done, 0), first: [0, 1, 2, 3, 4, 5, 6].reduce((t, n) => t + (log?.[day(n)]?.first?.length ?? 0), 0), streak, days };
+  const sum = (field) => days.reduce((t, d) => t + d[field], 0);
+  return { done: sum("done"), first: sum("first"), streak, days };
 }
