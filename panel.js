@@ -714,6 +714,7 @@ async function showDash(id) {
   const skipped = await newsSkipped();
   const account = await newsAccount();
   const simple = !!ROLES[prefs.role]?.simple;
+  const done = await planDone();
   // after the last await: a list opened meanwhile must not be drawn over
   if (id !== loadId) return;
   if (!account) return signedOut();
@@ -724,7 +725,7 @@ async function showDash(id) {
     tg: a && tabAvailable("telegram") && `telegram?mode=only&hours=${prefs.hours}`,
     mine: a && tabAvailable("mine") && mineS && `mine?siteId=${mineS.id}&hours=24`,
     foreign: a && tabAvailable("global") && state.foreignNews && `foreign?hours=${prefs.globalHours}`,
-    google: "google", wiki: "wiki?mode=rising", days: "days?offset=0",
+    google: "google", wiki: "wiki?mode=rising", days: "days?offset=0", daysNext: "days?offset=1",
     social: tabAvailable("social") && `social?hours=${prefs.hours}`,
   };
   // the answers by name. undefined: asked and not here yet (and no last answer); null: not asked, or it failed
@@ -733,7 +734,7 @@ async function showDash(id) {
   // a section that waits for its answer is drawn as a skeleton; one without a «همه» tab, or with skeleton false, is not
   const section = (title, go, body, skeleton = true) => dashSection(title, go, body || (skeleton && go && wait(DASH_WAITS[go]) && SKELETON));
   const draw = () => {
-  const { topics, gap, tg, mine, foreign, google, wiki, days, social } = d;
+  const { topics, gap, tg, mine, foreign, google, wiki, days, daysNext, social } = d;
   // «شبکه‌های اجتماعی»: the three stories most channels told, with media and without (Telegram; the videos are on the list)
   const socialTop = social ? ["media", "plain"].flatMap((mode) => socialRows(social, prefs, mode, "channels").telegram.slice(0, 3)) : null;
   const socialNote = (r) => `${r.kind === "text" ? "متن" : MEDIA_KINDS[r.kind]} · ${fa(r.channels)} کانال`;
@@ -751,23 +752,21 @@ async function showDash(id) {
   const dots = `<i class="skel n"></i>`;
   const count = (list, name) => (list ? fa(list.length) : wait(name) ? dots : "—");
 
-  // «الان باید دید»: the stories that wait for someone, the most pressing first, each once and with why it is here: a
-  // watched word, then what the competitors told, then what is heating up. Not those a team's site has or a member took.
+  // the stories that wait for someone (the export's «الان باید دید»), each once: a watched word, then what the
+  // competitors told, then what is heating up. Not those a team's site has or a member took.
   const now = topics?.now ?? gap?.now ?? tg?.now;
   risingMinutes = topics?.risingMinutes ?? risingMinutes;
-  const need = [], needStories = [], needIds = new Set();
-  const addNeed = (list, ok, badges) => (list || []).forEach((s) => {
+  const needStories = [], needIds = new Set();
+  const addNeed = (list, ok) => (list || []).forEach((s) => {
     // any mark: taken, or dismissed for the team («رد شد» on its gap card)
     if (needIds.has(s.id) || s.ours || s.mark || !ok(s)) return;
     needIds.add(s.id);
-    need.push(dashStory(s, badges(s)));
     needStories.push(s);
   });
-  addNeed(hot, (s) => s.watch, watchBadge);
-  addNeed(tgOnly, (s) => s.watch, (s) => `${watchBadge(s)}<span class="badge tg">فقط در تلگرام</span>`);
-  addNeed(gaps, () => true, (s) => `<span class="badge late">رقبا زده‌اند: ${esc((s.competitors ?? []).join("، "))}</span>`);
-  addNeed(hot && [...hot].sort((x, y) => (y.recent ?? 0) - (x.recent ?? 0)), (s) => s.recent >= 2,
-    (s) => `<span class="badge new">${fa(s.recent)} منبع تازه</span>`);
+  addNeed(hot, (s) => s.watch);
+  addNeed(tgOnly, (s) => s.watch);
+  addNeed(gaps, () => true);
+  addNeed(hot && [...hot].sort((x, y) => (y.recent ?? 0) - (x.recent ?? 0)), (s) => s.recent >= 2);
   // «تیم الان چه می‌نویسد»: the stories a member took, on any list, so nobody starts one twice. The foreign stories
   // have ids of their own, so they are not folded in with the Persian ones.
   const taken = [...new Map([...(hot || []), ...(gaps || []), ...(tgOnly || [])].map((s) => [s.id, s])).values(), ...(global || [])]
@@ -789,6 +788,15 @@ async function showDash(id) {
   // how much of what the media tell the team's sites have, and how much is heating up now
   const covered = hot ? hot.filter((s) => s.ours).length : 0;
   const heating = hot ? hot.filter((s) => s.recent >= 2) : null;
+
+  // «برنامهٔ نوشتن امروز» (lib.js writingPlan): drawn with what has come so far, a skeleton until the first rows
+  const plan = writingPlan({ gaps, hot, tgOnly, trends, rising, social: socialTop, today: days, tomorrow: daysNext });
+  const planned = plan.filter((r) => done.has(r.key)).length;
+  const planHtml = `<section class="card plan-card"><h3 class="head"><span>برنامه نوشتن امروز</span>${planned ? `<span class="badge ok">${fa(planned)} از ${fa(plan.length)} نوشته شد</span>` : ""}</h3>
+    ${plan.length ? `<p class="muted plan-intro">از بالا شروع کنید: هر ردیف می‌گوید چرا الان و چه نوع مطلبی. ۱. ببینید مردم چه می‌پرسند، ۲. با هوش مصنوعی پیش‌نویس بگیرید، ۳. بنویسید و «نوشتم» را بزنید.</p>
+      <ol class="plan">${plan.map((r, n) => planRow(r, n, done.has(r.key), plan.findIndex((x) => x.kind === r.kind) === n)).join("")}</ol>`
+      : wait("google", "wiki", "days", "topics", "gap", "tg", "social") ? SKELETON : `<p class="muted" style="margin:0">فعلاً پیشنهادی نیست؛ چند دقیقه دیگر دوباره سر بزنید.</p>`}
+    ${a ? "" : `<p class="muted plan-more">با اشتراک، سوژه‌هایی که رقبا زده‌اند و شما نه، سوژه‌های داغ رسانه‌ها و آنچه فقط در تلگرام آمده هم وارد این برنامه می‌شوند. <a href="${safeUrl(state?.panelUrl)}" target="_blank" rel="noopener">خرید یا ۷ روز رایگان</a></p>`}</section>`;
 
   // «جا مانده‌ها»: the three lists that answer «what did I miss?», as one block: what the competitors told, what the
   // foreign media told, and what only Telegram channels told so far. A list switched off in the settings has no tile.
@@ -883,16 +891,13 @@ async function showDash(id) {
     heating?.length && on("topics") ? go("topics", `${fa(heating.length)} سوژه دارد داغ می‌شود`) : "",
     tgOnly?.length && on("telegram") ? go("telegram", `${fa(tgOnly.length)} خبر فقط در تلگرام است`) : "",
   ].filter(Boolean).join(" · ") : "";
-  patch(main, staleNote(topics)
+  patch(main, staleNote(topics) + planHtml
     + (simple ? (line ? `<p class="dash-line">${line}</p>` : "") : (missed ? `<section class="card missed"><h3>جا مانده‌ها</h3><div class="tiles">${missed}</div></section>` : "")
     + `<div class="tiles">${tiles}</div>`
     + (report ? `<p class="dash-acts"><button class="btn ghost small" type="button" data-copy="${esc(report)}" title="وضعیت همین لحظه (پوشش، میزها، آنچه رقبا زده‌اند، سرعت انتشار، کار اعضا) به صورت متن کپی می‌شود تا در گروه تحریریه بگذارید">کپی گزارش شیفت</button></p>` : ""))
     + `<div class="dash-grid"></div>`);
   patch(main.querySelector(".dash-grid"),
     // «nothing waits» is said only once all three lists are here
-    section(`الان باید دید${need.length ? ` (${fa(need.length)})` : ""}`, "topics", need.length ? `<ul class="need">${need.slice(0, 6).join("")}</ul>`
-      : wait("topics", "gap", "tg") ? SKELETON
-      : (hot || gaps) && `<p class="muted" style="margin:0">سوژه‌ای منتظر شما نیست: نه کلیدواژه تحت نظر، نه سوژه‌ای که رقبا زده باشند و نه سوژه رو به رشدی که کسی برنداشته باشد.</p>`) +
     section(`تیم الان چه می‌نویسد${stalledCount ? ` <span class="badge late">${fa(stalledCount)} معطل</span>` : ""}`, "", taken.length && `<ul class="need">${taken.map((s) =>
       dashStory(s, `${takenBadge(s, now)}${newsOnOurSite(s) ? `<span class="badge ok">در سایت شما</span>`
         : stalled(s) ? `<span class="badge late" title="«من می‌نویسم» زده شده و هنوز روی هیچ‌کدام از سایت‌های تیم نیامده است">${duration(waited(s))}، هنوز منتشر نشده</span>` : ""}`)).join("")}</ul>`) +
@@ -967,6 +972,34 @@ const STALLED_MINUTES = 45;
 // (the click marks it for the team and draws the dashboard again, where it moves to «تیم الان چه می‌نویسد»).
 const dashStory = (s, badges) => `<li><a dir="auto" title="${esc(s.title)}" href="${safeUrl(s.items?.[0]?.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>${badges}
   <span class="muted">${s.sources ? `${fa(s.sources)} منبع` : s.channels ? `${fa(s.channels)} کانال` : ""}</span>${s.mark?.status === "taken" ? "" : takeButton(s)}</li>`;
+
+// A row of «برنامهٔ نوشتن امروز» (lib.js writingPlan): why now, what kind of piece, and its steps in order. A «.card»,
+// so the angles and copy handlers find its own buttons and «.angles». tip: the first row of its kind says how to write it. «نوشتم» is this browser's, for today (planDone).
+const PLAN_TONES = { news: "late", explain: "trend", video: "media", prep: "ok" };
+const planRow = (r, n, done, tip) => `<li class="card plan-row${done ? " done" : ""}">
+  <div class="plan-head"><span class="rank">${fa(n + 1)}</span>
+    ${r.href ? `<a dir="auto" href="${safeUrl(r.href)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : `<b dir="auto">${esc(r.title)}</b>`}
+    <span class="badge ${PLAN_TONES[r.kind]}">${PLAN_KINDS[r.kind].name}</span>${r.why.map((w) => `<span class="badge ${w.tone}">${esc(w.text)}</span>`).join("")}</div>
+  ${done || !tip ? "" : `<div class="muted plan-tip">${PLAN_KINDS[r.kind].name}: ${PLAN_KINDS[r.kind].tip}</div>`}
+  <div class="actions">${done ? "" : `<button class="btn ghost small" type="button" data-angles="${esc(r.angles)}" title="آنچه مخاطب همراه این سوژه جستجو می‌کند">۱. مردم چه می‌پرسند؟</button>
+    ${promptButton(r.story ?? { title: r.title, items: r.href ? [{ title: r.title, url: r.href, source: "" }] : [] }, r.promptKind ?? "new")}
+    ${r.story ? takeButton(r.story) : ""}`}
+    <button class="btn ghost small" type="button" data-plan-done="${esc(r.key)}">${done ? "برگرداندن" : "نوشتم ✓"}</button></div>
+  <div class="angles"></div></li>`;
+// the plan's rows marked «نوشتم» today; another day starts empty
+const planDay = () => new Date().toLocaleDateString("en-CA");
+async function planDone() {
+  const { newsPlanDone: v } = await chrome.storage.local.get("newsPlanDone").catch(() => ({}));
+  return new Set(v?.day === planDay() ? v.keys : []);
+}
+main.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-plan-done]");
+  if (!b) return;
+  const keys = await planDone();
+  if (!keys.delete(b.dataset.planDone)) keys.add(b.dataset.planDone);
+  await chrome.storage.local.set({ newsPlanDone: { day: planDay(), keys: [...keys] } });
+  show("dash");
+});
 
 // Horizontal bars, longest = the largest value. rows: { label, href, value, text }; text is already escaped.
 function bars(rows) {
@@ -1577,8 +1610,12 @@ async function showWiki(id) {
   const mode = wikiMode;
   modeBar(modes, mode, (v) => { wikiMode = v; show("wiki"); });
   const list = document.getElementById("list");
+  // Google's trends beside the Persian lists: an article people also search for gets «ترند گوگل» (lib.js wikiTrend)
+  const google = mode === "rising" || mode === "top" ? newsApi("google").then((res) => (res.status === 200 ? res.data.trends : null), () => null) : null;
   const data = await freeApi(id, `wiki?mode=${mode}`, "آمار ویکی‌پدیا", list);
   if (!data) return;
+  const trends = await google;
+  if (id !== loadId) return;
   if (mode === "missing") {
     countOnce("wiki-missing");
     // English Wikipedia's most-read articles with no Persian one: what the world reads about and Persian has not caught up with
@@ -1615,11 +1652,13 @@ async function showWiki(id) {
       (items.length ? items.map((a, n) => {
         const title = a.article.replace(/_/g, " ");
         const jump = a.base ? a.views / a.base : 0;
+        const trend = wikiTrend(a.article, trends);
         // ten times the usual reads or more: something happened today, red like «دیر شده»
         return wikiCard(a, wikiLink(a.article), `
       ${wikiHead(n + 1, wikiLink(a.article), title)}`, `
       <div class="meta"><span class="badge">${fa(a.views)} بازدید</span>
         ${jump >= 2 ? `<span class="badge ${jump >= 10 ? "late" : "watch"}" title="در برابر ${fa(a.base)} بازدید روز قبل یا هفته قبل">${fa(Math.round(jump))} برابر</span>` : ""}
+        ${trend ? `<span class="badge trend" title="مردم همین حالا «${esc(trend.title)}» را در گوگل جستجو می‌کنند">ترند گوگل هم هست</span>` : ""}
         ${newsLink(title)} ${wikiAngles(title)}</div>
       ${wikiBar(a.views, max)}
       <div class="angles"></div>`, boxed);
@@ -1628,12 +1667,13 @@ async function showWiki(id) {
 }
 
 // «مناسبت‌ها»: events, births and deaths of the solar day with how many years ago, round anniversaries (every 5 years)
-// first, and the occasions of the Gregorian day; from Wikipedia's day pages.
+// first, and the occasions of the Gregorian day; from Wikipedia's day pages. «هفته آینده»: the round anniversaries and
+// the occasions of the next seven days, for the pieces to prepare ahead.
 let dayOffset = 1;
-
 async function showDays(id) {
-  modeBar({ 0: "امروز", 1: "فردا", 2: "پس‌فردا" }, String(dayOffset), (v) => { dayOffset = +v; show("days"); });
+  modeBar({ 0: "امروز", 1: "فردا", 2: "پس‌فردا", week: "هفته آینده" }, String(dayOffset), (v) => { dayOffset = v === "week" ? v : +v; show("days"); });
   const list = document.getElementById("list");
+  if (dayOffset === "week") return showWeek(id, list);
   const data = await freeApi(id, `days?offset=${dayOffset}`, "مناسبت‌های این روز", list);
   if (!data) return;
   const label = { "رویدادها": "رویداد", "زادروزها": "زادروز", "درگذشت‌ها": "درگذشت" };
@@ -1648,6 +1688,29 @@ async function showDays(id) {
     card("سالگردهای رُند", entries.filter((e) => e.ago % 5 === 0).map(row).join("")) +
     card("مناسبت‌های جهانی", (data.occasions ?? []).map((o) => `<li>${esc(o)}</li>`).join("")) +
     ["رویدادها", "زادروزها", "درگذشت‌ها"].map((s) => card(s, entries.filter((e) => e.section === s && e.ago % 5).map(row).join(""))).join("");
+}
+
+// The next seven days one after the other (Wikipedia's API refuses bursts, and the server asks it per day). A server
+// before hotfix 2026-12-08d serves offsets 0..2 only and sends its last day again for the rest: the list stops at the
+// first repeat.
+async function showWeek(id, list) {
+  const days = [];
+  for (let n = 1; n <= 7; n++) {
+    const data = await freeApi(id, `days?offset=${n}`, "مناسبت‌های هفته آینده", n === 1 ? list : document.createElement("div"));
+    if (!data) { if (n === 1) return; break; }
+    if (days.some((d) => d.solar === data.solar)) break;
+    days.push(data);
+  }
+  if (id !== loadId) return;
+  const rows = days.map((d) => [d, (d.entries ?? []).filter((e) => e.ago % 5 === 0), d.occasions ?? []]);
+  setExport("مناسبت‌های هفته آینده", ["روز", "مناسبت", "نوع"], rows.flatMap(([d, round, occ]) => [
+    ...occ.map((o) => [d.solar, o, "مناسبت جهانی"]), ...round.map((e) => [d.solar, e.what, `${e.ago}امین سالگرد`])]));
+  list.innerHTML = `<p class="muted">سالگردهای رُند و مناسبت‌های جهانی هفت روز آینده، تا مطلبشان را از قبل آماده کنید.</p>` +
+    rows.map(([d, round, occ], n) => `<section class="card"><h3 class="head"><span>${n === 0 ? "فردا، " : ""}${esc(d.solar)} <span class="muted">(${esc(d.gregorian)})</span></span></h3>${
+      round.length || occ.length ? `<ul style="margin:0;padding-inline-start:16px">${occ.map((o) => `<li>${esc(o)} <span class="badge ok">مناسبت</span></li>`).join("")}${
+        round.map((e) => `<li>${esc(e.what)} <span class="muted">· <b>${fa(e.ago)}امین سالگرد</b></span></li>`).join("")}</ul>`
+      : `<p class="muted" style="margin:0">مناسبت یا سالگرد رُندی ندارد.</p>`}</section>`).join("")
+    + (days.length < 7 ? `<p class="muted">سرور فعلاً ${fa(days.length)} روز آینده را می‌دهد.</p>` : "");
 }
 
 // «تلگرام» (with the module): the stories only Telegram channels have told so far (api/News/telegram?mode=only). The

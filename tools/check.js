@@ -39,6 +39,37 @@ assert.deepStrictEqual([api.keywordType("يارانه چيست", false), api.key
 // Google's rounded searches as a number, for the bars
 assert.deepStrictEqual(["20K+", "۲ هزار+", "1.5M", ""].map(api.trafficNumber), [20000, 2000, 1500000, 0]);
 
+// «ویکی‌پدیا»: an article is a trend when one holds the other's words whole, without the disambiguation
+const trends = [{ title: "پرویز فلاحی پور" }, { title: "قیمت طلا امروز" }, { title: "یل" }];
+assert.deepStrictEqual(["پرویز_فلاحی‌پور", "طلا", "سرزمین_مادری_(مجموعه_تلویزیونی)", "یل"].map((a) => api.wikiTrend(a, trends)?.title ?? null),
+  ["پرویز فلاحی پور", "قیمت طلا امروز", null, null]);
+
+// «برنامهٔ نوشتن امروز»: a story heating up that is also a trend before the competitors' story, a subject in two lists one row
+// with both reasons, an explainer for a trend that is also a rising article, nothing of the team's own or marked, the
+// occasions of tomorrow to prepare. The plan is made in api's context: compared as JSON, like the checks above.
+const plan = api.writingPlan({
+  gaps: [{ id: 1, title: "افزایش قیمت بنزین", sources: 6, competitors: ["الف", "ب"], items: [{ url: "https://a.ir/1" }] }],
+  hot: [{ id: 2, title: "زلزله در کرمان", sources: 9, recent: 3, trend: { source: "گوگل", text: "زلزله کرمان" }, items: [] }, { id: 3, title: "ما زدیم", sources: 9, recent: 5, ours: true, items: [] },
+    { id: 4, title: "گرفته شده", sources: 9, recent: 5, mark: { status: "taken" }, items: [] }],
+  tgOnly: null,
+  trends: [{ title: "پرویز فلاحی پور", traffic: "50K+" }, { title: "زلزله کرمان" }],
+  rising: [{ article: "پرویز_فلاحی‌پور", views: 9000, base: 900 }],
+  social: [{ title: "ویدئوی سیل", channels: 7, kind: "video", url: "https://t.me/a/1" }],
+  today: { entries: [{ what: "انقلاب مشروطه", ago: 120 }, { what: "چیز دیگر", ago: 33 }], occasions: [] },
+  tomorrow: { entries: [], occasions: ["روز جهانی کوه"] },
+}, 10);
+assert.strictEqual(JSON.stringify(plan.map((r) => [r.title, r.kind])), JSON.stringify([
+  ["زلزله در کرمان", "news"], ["افزایش قیمت بنزین", "news"], ["پرویز فلاحی پور", "explain"], ["ویدئوی سیل", "video"],
+  ["انقلاب مشروطه", "explain"], ["روز جهانی کوه", "prep"]]));
+assert.strictEqual(plan[1].promptKind, "gap");
+assert.strictEqual(plan[0].why.map((w) => w.text).join("|"), "۳ منبع تازه|ترند گوگل");
+assert.strictEqual(plan[2].why.map((w) => w.text).join("|"), "ترند گوگل · 50K+|ویکی‌پدیا: ۱۰ برابر");
+assert.strictEqual(api.writingPlan({}).length, 0);
+// seven competitor stories, a trend and tomorrow's occasion: three stories, then the other kinds, then a fourth story
+const many = api.writingPlan({ gaps: [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, title: `سوژه ${id}`, sources: 9 - id, items: [] })),
+  rising: [{ article: "مقاله", views: 900, base: 300 }], tomorrow: { occasions: ["روز کوه"] } });
+assert.strictEqual(many.map((r) => r.kind).join(","), "news,news,news,news,explain,prep");
+
 // «خروجی»: the BOM, quoting, and no cell that Excel would run as a formula
 const csv = api.newsCsv(["تیتر", "تأخیر"], [
   ['=HYPERLINK("http://evil.example","خبر")', -12],

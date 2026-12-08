@@ -342,3 +342,86 @@ function socialWords(data, prefs) {
     .filter((w) => !prefs.excluded.some((x) => newsMatches(newsFold(w.text), x)))
     .map((w) => ({ ...w, watch: prefs.watch.some((x) => newsMatches(newsFold(w.text), x)) }));
 }
+
+// «ویکی‌پدیا»: the Google trend an article is, if any. Its name without the disambiguation («(مجموعه تلویزیونی)»),
+// folded, and a trend whose words hold it whole or that it holds whole; names under 3 letters match nothing.
+function wikiTrend(article, trends) {
+  const name = newsFold(String(article).replace(/_/g, " ").replace(/\s+\([^()]*\)$/, ""));
+  if (name.length < 3) return null;
+  return (trends ?? []).find((t) => {
+    const f = newsFold(t.title);
+    return f.length >= 3 && (` ${f} `.includes(` ${name} `) || ` ${name} `.includes(` ${f} `));
+  }) ?? null;
+}
+
+// «برنامهٔ نوشتن امروز», the dashboard's first card: what to write now, the most pressing first, from every list the
+// member has, each with why it is here and what kind of piece it asks for. A subject in several lists is one row,
+// higher, with every reason (a story the server matched to a trend: s.trend; an article that is a trend: wikiTrend).
+// A story on a team's site or that someone marked is left out («تیم الان چه می‌نویسد» has those). A list that is null
+// (not asked, or the member has no module) adds nothing, so the free plan is the trends, Wikipedia, the social
+// networks and the occasions. ponytail: fixed weights, an order a person can follow; tune them here.
+const PLAN_KINDS = {
+  news: { name: "خبر فوری", tip: "کوتاه و زود: تیتر، لید و دو سه پاراگراف با مهم‌ترین واقعیت‌ها." },
+  explain: { name: "مطلب توضیحی", tip: "ماندگار: «چه کسی، چه چیزی، چرا حالا؟» با پاسخ پرسش‌هایی که مردم جستجو می‌کنند." },
+  video: { name: "ویدئو یا عکس", tip: "کانال‌ها با تصویر گفته‌اند: نسخه تصویری یا گالری بسازید." },
+  prep: { name: "از امروز آماده کنید", tip: "مناسبت فرداست: امروز بنویسید و فردا صبح منتشر کنید." },
+};
+function writingPlan({ gaps, hot, tgOnly, trends, rising, social, today, tomorrow }, max = 6) {
+  const rows = new Map(), alias = new Map();
+  const add = (title, keys, row) => {
+    const folded = keys.map(newsFold).filter(Boolean);
+    const at = folded.map((k) => alias.get(k)).find(Boolean);
+    if (at) {
+      at.score = Math.max(at.score, row.score) + 10;
+      row.why.forEach((w) => { if (!at.why.some((x) => x.text === w.text)) at.why.push(w); });
+      at.story ??= row.story;
+      folded.forEach((k) => alias.set(k, at));
+      return;
+    }
+    const r = { key: folded[0], title, ...row };
+    rows.set(r.key, r);
+    folded.forEach((k) => alias.set(k, r));
+  };
+  const trendWhy = (s) => (s.trend ? [{ text: `ترند ${s.trend.source}`, tone: "trend" }] : []);
+  const story = (s, score, why, promptKind = "new") => {
+    if (s.ours || s.mark) return;
+    add(s.title, [s.title, s.trend?.text ?? ""], { score: score + (s.trend ? 15 : 0), why: [why, ...trendWhy(s)], kind: "news",
+      href: s.items?.[0]?.url, angles: s.trend?.text ?? s.title, story: s, promptKind });
+  };
+  (gaps ?? []).forEach((s) => story(s, 100 + Math.min(s.sources ?? 0, 10), { text: `رقبا زده‌اند: ${(s.competitors ?? []).join("، ")}`, tone: "late" }, "gap"));
+  (hot ?? []).forEach((s) => {
+    if (s.watch) story(s, 95, { text: s.watchWord ? `کلیدواژه: ${s.watchWord}` : "کلیدواژه تحت نظر", tone: "watch" });
+    else if (s.recent >= 2) story(s, 85 + Math.min(s.recent, 10), { text: `${fa(s.recent)} منبع تازه`, tone: "new" });
+    else if (s.trend) story(s, 70, { text: `${fa(s.sources)} منبع`, tone: "" });
+  });
+  (tgOnly ?? []).forEach((s) => story(s, 80, { text: "فقط در تلگرام", tone: "tg" }));
+  (trends ?? []).slice(0, 8).forEach((t, n) => add(t.title, [t.title], { score: 70 - 2 * n, kind: "news",
+    why: [{ text: `ترند گوگل${t.traffic ? ` · ${t.traffic}` : ""}`, tone: "trend" }],
+    href: `https://www.google.com/search?q=${encodeURIComponent(t.title)}&hl=fa`, angles: t.title }));
+  (rising ?? []).slice(0, 5).forEach((a) => {
+    const title = a.article.replace(/_/g, " ");
+    const name = title.replace(/\s+\([^()]*\)$/, "");
+    const trend = wikiTrend(a.article, trends);
+    add(title, [name, trend?.title ?? ""], { score: 60 + Math.min(Math.round(a.views / a.base), 20), kind: "explain",
+      why: [{ text: `ویکی‌پدیا: ${fa(Math.round(a.views / a.base))} برابر`, tone: "trend" }],
+      href: `https://fa.wikipedia.org/wiki/${encodeURIComponent(a.article)}`, angles: name });
+    // a trend and a rising article: the reader wants the background, so the piece is the explainer
+    const row = alias.get(newsFold(name));
+    if (trend && row) row.kind = "explain";
+  });
+  (social ?? []).slice(0, 4).forEach((r) => add(r.title, [r.title], { score: 65 + Math.min(r.channels ?? 0, 15),
+    kind: r.kind && r.kind !== "text" ? "video" : "news", why: [{ text: `${fa(r.channels)} کانال`, tone: "tg" }], href: r.url, angles: r.title }));
+  const round = (day) => (day?.entries ?? []).filter((e) => e.ago % 5 === 0);
+  round(today).slice(0, 2).forEach((e) => add(e.what, [e.what], { score: 55, kind: "explain",
+    why: [{ text: `${fa(e.ago)}امین سالگرد`, tone: "" }], angles: e.what }));
+  (today?.occasions ?? []).slice(0, 1).forEach((o) => add(o, [o], { score: 52, kind: "explain", why: [{ text: "مناسبت امروز", tone: "" }], angles: o }));
+  round(tomorrow).slice(0, 2).forEach((e) => add(e.what, [e.what], { score: 50, kind: "prep",
+    why: [{ text: `فردا: ${fa(e.ago)}امین سالگرد`, tone: "" }], angles: e.what }));
+  (tomorrow?.occasions ?? []).slice(0, 2).forEach((o) => add(o, [o], { score: 48, kind: "prep", why: [{ text: "مناسبت فردا", tone: "" }], angles: o }));
+  // half the rows at most of one kind while other kinds wait: a path through the day, not six breaking stories; the
+  // rest of the room goes to the next best of any kind
+  const cap = Math.ceil(max / 2), picked = [], left = [];
+  [...rows.values()].sort((x, y) => y.score - x.score)
+    .forEach((r) => (picked.filter((p) => p.kind === r.kind).length < cap ? picked : left).push(r));
+  return [...picked, ...left].slice(0, max).sort((x, y) => y.score - x.score);
+}
