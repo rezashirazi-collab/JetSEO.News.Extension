@@ -86,7 +86,18 @@
     mine: { now: NOW, items: mine },
     foreign: { now: NOW, updatedAt: at(5), minSources: 2, risingHours: 6, stories: foreignStories },
     google: { trends: [["قیمت طلا", "200K+"], ["ثبت نام آزمون سراسری", "100K+"], ["پیش بینی هوای تهران", "100K+"], ["خودروی برقی", "50K+"], ["وام ازدواج", "20K+"], ["بلیت قطار", "20K+"], ["لیگ برتر", "10K+"]].map(([title, traffic]) => ({ title, traffic, news: [] })) },
-    wiki: { items: [["برف", 8400, 1200], ["آزمون_سراسری", 12600, 2100], ["خودروی_برقی", 5200, 1040], ["کهکشان", 3600, 900], ["فوتبال_در_آسیا", 2700, 900]].map(([article, views, base]) => ({ article, views, base })) },
+    // Wikipedia's own pictures and first sentences; the second picture does not exist, as one filtered in Iran: its card is
+    // drawn without it
+    wiki: { day: "2026-11-24", items: [
+      ["برف", 8400, 1200, "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/CargoNet_Di_12_Euro_4000_L%C3%B8nsdal_-_Bolna.jpg/250px-CargoNet_Di_12_Euro_4000_L%C3%B8nsdal_-_Bolna.jpg",
+        "بَرف یکی از ریزش‌های آسمانی و نیز نام پوششی است که از آن بر زمین تشکیل می‌گردد."],
+      ["آزمون_سراسری", 12600, 2100, "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/missing.jpg/250px-missing.jpg",
+        "آزمون سراسری آزمونی است که هر سال برای پذیرش دانشجو در دانشگاه‌های ایران برگزار می‌شود."],
+      ["خودروی_برقی", 5200, 1040, "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Tesla_Model_3_%282023%29_Autofr%C3%BChling_Ulm_IMG_9282.jpg/250px-Tesla_Model_3_%282023%29_Autofr%C3%BChling_Ulm_IMG_9282.jpg",
+        "خودروی برقی یا خودروی الکتریکی به خودرویی گفته می‌شود که نیروی محرکهٔ آن به‌طور کامل یا اصلی از یک یا چند موتور الکتریکی تأمین می‌شود و انرژی مورد نیاز خود را معمولاً از باتری قابل‌شارژ دریافت می‌کند."],
+      ["کهکشان", 3600, 900, "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/NGC_4414_%28NASA-med%29.jpg/250px-NGC_4414_%28NASA-med%29.jpg",
+        "کهکشان‌ها سامانه‌هایی بزرگ و با اندازه و مرز مشخصی هستند که از ستاره‌ها، ماده تاریک و غبار کیهانی تشکیل شده‌اند."],
+      ["سرزمین_مادری_(مجموعه_تلویزیونی)", 2700, 900]].map(([article, views, base, thumb, summary]) => ({ article, views, base, thumb, summary })) },
     // «شبکه‌های اجتماعی»: the channels' stories with media and in text, videos, the rising phrases
     social: (() => {
       const post = (n, title, views, min, perHour, kind, duration) => ({ title, url: `https://t.me/s/sample/s${n}`, at: at(min), channel: TG[n % TG.length], domain: `t.me/sample${n % TG.length}`, views, perHour, relative: perHour ? 2.6 : null, kind, duration, reactions: Math.round(views / 40) });
