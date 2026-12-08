@@ -1555,14 +1555,20 @@ const wikiHead = (place, href, title, ltr) => {
     <a href="${href}" target="_blank" rel="noopener">${esc(name)}${kind ? `<span class="muted">${esc(kind)}</span>` : ""}</a></h3>`;
 };
 // A Persian article's card with its picture and first sentence when the server sent them (api/News/wiki, from Wikipedia).
-// The picture is on a Wikimedia host (thumb. or upload.wikimedia.org), filtered in Iran: one that does not load is taken
-// away (main's "error" listener), so the card is then drawn as one without a picture. Lazy and with no referrer, like a
-// video's.
-const wikiCard = (a, href, head, body) => `<article class="card${a.thumb ? " with-poster" : ""}">
-    ${a.thumb ? `<a class="poster wiki" href="${href}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"><img src="${safeUrl(a.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="64" height="64" /></a>` : ""}
+// boxed (the list has a picture or a first sentence somewhere: the server sends them): every card has the picture's box,
+// an article without one an empty grey box, so the rows line up. An older server sends neither, and no card has a box.
+// The picture is on a Wikimedia host (thumb. or upload.wikimedia.org), filtered in Iran: one that does not load leaves
+// its empty box (main's "error" listener). Lazy and with no referrer, like a video's.
+const wikiBoxed = (items) => items.some((a) => a.thumb || a.summary);
+const wikiCard = (a, href, head, body, boxed) => `<article class="card${boxed ? " with-poster" : ""}">
+    ${boxed ? `<a class="poster wiki${a.thumb ? "" : " empty"}" href="${href}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${a.thumb ? `<img src="${safeUrl(a.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="64" height="64" />` : ""}</a>` : ""}
     <div>${head}${a.summary ? `<p class="wiki-sum">${esc(a.summary)}</p>` : ""}${body}</div></article>`;
 // error does not bubble, hence the capture
-main.addEventListener("error", (e) => { if (e.target.matches?.(".poster.wiki img")) e.target.parentElement.remove(); }, true);
+main.addEventListener("error", (e) => {
+  if (!e.target.matches?.(".poster.wiki img")) return;
+  e.target.parentElement.classList.add("empty");
+  e.target.remove();
+}, true);
 // the article's reads against the list's most read, as a thin bar under the card
 const wikiBar = (views, max) => `<span class="bar wiki-bar"><i style="width:${Math.max(2, Math.round((100 * views) / max))}%"></i></span>`;
 
@@ -1590,19 +1596,21 @@ async function showWiki(id) {
     </article>`).join("") : `<div class="empty">همه مقاله‌های پربازدید انگلیسی این روز، مقاله فارسی دارند.</div>`);
   } else if (mode === "edits") {
     const edits = data.edits ?? [];
+    const boxed = wikiBoxed(edits);
     setExport("ویکی‌پدیا ویرایش داغ", ["مقاله", "ویرایشگر", "ویرایش", "لینک"], edits.map((p) => [p.title, p.editors, p.edits, wikiLink(p.title)]));
     list.innerHTML = `<p class="muted">مقاله‌هایی از ویکی‌پدیای فارسی که در ۳ ساعت اخیر چند نفر ویرایششان کرده‌اند (بدون ربات‌ها).</p>` +
       (edits.length ? edits.map((p) => wikiCard(p, wikiLink(p.title), `
       <h3><a href="${wikiLink(p.title)}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>`, `
       <div class="meta"><span class="badge ${p.editors >= 4 ? "late" : "watch"}">${fa(p.editors)} ویرایشگر</span><span>${fa(p.edits)} ویرایش</span>
         <a href="${wikiLink(p.title)}?action=history" target="_blank" rel="noopener">تاریخچه</a> ${newsLink(p.title)} ${wikiAngles(p.title)}</div>
-      <div class="angles"></div>`)).join("") : `<div class="empty">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
+      <div class="angles"></div>`, boxed)).join("") : `<div class="empty">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
   } else {
     const items = data.items ?? [];
     const date = new Date(data.day).toLocaleDateString("fa-IR", { timeZone: "UTC" });
     setExport(mode === "top" ? "ویکی‌پدیا پربازدیدترین" : "ویکی‌پدیا رو به رشد", ["مقاله", "بازدید", "بازدید روز قبل یا هفته قبل", "لینک"],
       items.map((a) => [a.article.replace(/_/g, " "), a.views, a.base ?? "", wikiLink(a.article)]));
     const max = Math.max(...items.map((a) => a.views), 1);
+    const boxed = wikiBoxed(items);
     list.innerHTML = `<p class="muted">${mode === "top" ? "پربازدیدترین" : "مقاله‌هایی از ویکی‌پدیای فارسی که بازدیدشان دست‌کم دو برابر دیروز و هفته پیش شده،"} در ${esc(date)}.</p>` +
       (items.length ? items.map((a, n) => {
         const title = a.article.replace(/_/g, " ");
@@ -1614,7 +1622,7 @@ async function showWiki(id) {
         ${jump >= 2 ? `<span class="badge ${jump >= 10 ? "late" : "watch"}" title="در برابر ${fa(a.base)} بازدید روز قبل یا هفته قبل">${fa(Math.round(jump))} برابر</span>` : ""}
         ${newsLink(title)} ${wikiAngles(title)}</div>
       ${wikiBar(a.views, max)}
-      <div class="angles"></div>`);
+      <div class="angles"></div>`, boxed);
       }).join("") : `<div class="empty">مقاله‌ای با جهش بازدید نیست.</div>`);
   }
 }
