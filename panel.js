@@ -160,28 +160,31 @@ async function expectedLists() {
   return newsDashPaths.map((path) => ({ path }));
 }
 
-async function start() {
-  const account = await newsAccount();
-  if (!account) return signedOut();
-  // ⟳ over a list: it stays in sight while the state loads, so show() can keep its place
-  if (!main.querySelector(".card")) main.innerHTML = loading();
-  const asked = newsApi("state");
-  busy(asked);
-  // asked together with the state, not after it
-  const lists = await expectedLists();
-  newsForget();
-  lists.forEach(({ path, body }) => newsList(path, body));
-  const res = await asked;
-  if (res.status === 401) return signedOut();
-  if (res.status !== 200) {
-    state = null;
-    renderNav();
-    clearList();
-    main.innerHTML = `<div class="center offline"><p>اتصال به جت‌سئو برقرار نشد.${res.status === 0 ? " اینترنت خود را بررسی کنید؛ با برگشتن اتصال، خودش دوباره امتحان می‌کند." : ""}</p><button class="btn ghost" id="retry" type="button">دوباره</button></div>`;
-    document.getElementById("retry").onclick = start;
-    return;
-  }
-  state = res.data;
+// The dashboard as the last opening left it (showDash keeps it), drawn at once while the new lists are on their way.
+// Not one older than this: its lists are of the last few hours.
+const LAST_MS = 12 * 60 * 60 * 1000;
+// when the lists on the dashboard were read, while they are those of the last opening; 0 once the new ones have come
+let dashFrom = 0;
+async function showLast() {
+  const { newsLast: last } = await chrome.storage.local.get("newsLast").catch(() => ({}));
+  if (!last || Date.now() - last.at > LAST_MS) return;
+  for (const [path, data] of Object.entries(last.lists)) dashCache.set(path, data);
+  dashFrom = last.at;
+  await useState(last.state);
+  show("dash");
+}
+
+// A story of the last opening may have been taken since: a mark on it would go over the colleague's. Before the other
+// listeners of the button (the mark, the plan's row).
+main.addEventListener("click", (e) => {
+  if (!dashFrom || tab !== "dash" || !e.target.closest("button[data-mark]")) return;
+  e.stopImmediatePropagation();
+  toast("فهرست‌ها در حال تازه‌سازی است؛ چند لحظه بعد دوباره بزنید.");
+}, true);
+
+// What the app shows around the lists, from api/News/state.
+async function useState(next) {
+  state = next;
   // «خروج» is in «تنظیمات»: used once in months, it does not earn a place in the header
   who.textContent = state.user?.name ?? "";
   const a = state.access;
@@ -199,6 +202,33 @@ async function start() {
     setBanner(null);
   }
   gapSite = gapSite ?? state.sites?.[0]?.id ?? null;
+}
+
+async function start() {
+  const account = await newsAccount();
+  if (!account) return signedOut();
+  // ⟳ over a list: it stays in sight while the state loads, so show() can keep its place
+  if (!main.querySelector(".card")) main.innerHTML = loading();
+  const asked = newsApi("state");
+  busy(asked);
+  // asked together with the state, not after it
+  const lists = await expectedLists();
+  newsForget();
+  lists.forEach(({ path, body }) => newsList(path, body));
+  // lists without a state: the dashboard's, on opening (expectedLists)
+  if (!state && lists.length) await showLast();
+  const res = await asked;
+  if (res.status === 401) return signedOut();
+  if (res.status !== 200) {
+    state = null;
+    renderNav();
+    clearList();
+    main.innerHTML = `<div class="center offline"><p>اتصال به جت‌سئو برقرار نشد.${res.status === 0 ? " اینترنت خود را بررسی کنید؛ با برگشتن اتصال، خودش دوباره امتحان می‌کند." : ""}</p><button class="btn ghost" id="retry" type="button">دوباره</button></div>`;
+    document.getElementById("retry").onclick = start;
+    return;
+  }
+  await useState(res.data);
+  const a = state.access;
   // own topics the team no longer shows would hide everything: drop them (the background reads the same prefs)
   const prefs = await newsPrefs();
   const keep = prefs.topics.filter((k) => offeredTopics().some((t) => t.key === k));
@@ -324,8 +354,9 @@ function signedOut() {
   state = null;
   // another account may sign in to this panel: it must not see the last one's dashboard
   dashCache.clear();
+  dashFrom = 0;
   newsForget();
-  chrome.storage.local.remove("newsDashPaths").catch(() => {});
+  chrome.storage.local.remove(["newsDashPaths", "newsLast"]).catch(() => {});
   renderNav();
   clearList();
   who.textContent = "";
@@ -1022,7 +1053,8 @@ async function showDash(id) {
   ].filter(Boolean).join(" · ") : "";
   // what a member opened on a plan row («مردم چه می‌پرسند؟», the copied prompt's outputs) moves to the row drawn anew
   const opened = new Map([...main.querySelectorAll(".plan-row")].filter((li) => li.querySelector(".angles")?.childElementCount).map((li) => [li.dataset.planKey, li]));
-  patch(main, staleNote(topics) + (off.has("plan") ? "" : planHtml)
+  const oldNote = dashFrom ? `<p class="muted" role="status">این فهرست‌ها مربوط به ${duration(Math.max(1, Math.round((Date.now() - dashFrom) / 60000)))} پیش است؛ در حال تازه‌سازی…</p>` : "";
+  patch(main, oldNote + staleNote(topics) + (off.has("plan") ? "" : planHtml)
     + (simple ? (line ? `<p class="dash-line">${line}</p>` : "") : (missed && !off.has("missed") ? `<section class="card missed"><h3>جا مانده‌ها</h3><div class="tiles">${missed}</div></section>` : "")
     + (off.has("tiles") ? "" : `<div class="tiles">${tiles}</div>`)
     + (report ? `<p class="dash-acts"><button class="btn ghost small" type="button" data-copy="${esc(report)}" title="وضعیت همین لحظه (پوشش، میزها، آنچه رقبا زده‌اند، سرعت انتشار، کار اعضا) به صورت متن کپی می‌شود تا در گروه تحریریه بگذارید">کپی گزارش شیفت</button></p>` : ""))
@@ -1090,7 +1122,11 @@ async function showDash(id) {
   if (id === loadId && !(await newsAccount())) return signedOut();
   if (id !== loadId) return;
   settled = true;
+  dashFrom = 0;
   draw();
+  // for the next opening (showLast); without room for it, that one waits for its lists as the first did
+  const lists = Object.fromEntries(Object.entries(paths).filter(([name, path]) => path && d[name]).map(([name, path]) => [path, d[name]]));
+  chrome.storage.local.set({ newsLast: { at: Date.now(), state, lists: d.week ? { ...lists, week: d.week } : lists } }).catch(() => {});
 }
 
 // Draws html (a row of elements) into box and leaves alone the elements that are the same as last time: a card that did

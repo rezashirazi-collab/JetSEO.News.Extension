@@ -52,7 +52,7 @@ async function newsConnect() {
 
 async function newsSignOut() {
   const account = await newsAccount();
-  await chrome.storage.local.remove([NEWS_ACCOUNT_KEY, "newsSeen", "newsState", "newsTopicSeen", "newsGapSkip", "newsWaiting"]);
+  await chrome.storage.local.remove([NEWS_ACCOUNT_KEY, "newsSeen", "newsState", "newsTopicSeen", "newsGapSkip", "newsWaiting", "newsLast"]);
   chrome.contextMenus.removeAll(() => chrome.runtime.lastError);
   if (account) {
     // revokes the token on the server; signing out here works even if this fails
@@ -99,7 +99,7 @@ async function newsApi(path, method = "GET", body) {
         await new Promise((done) => setTimeout(done, wait + Math.random() * 200));
         response = await ask();
       }
-      if (response.status === 401) await chrome.storage.local.remove(NEWS_ACCOUNT_KEY);
+      if (response.status === 401) await chrome.storage.local.remove([NEWS_ACCOUNT_KEY, "newsLast"]);
       const data = json() ? await response.json() : null;
       return { status: response.status, data };
     });
