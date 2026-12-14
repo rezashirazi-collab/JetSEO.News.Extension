@@ -2661,6 +2661,8 @@ main.addEventListener("click", async (e) => {
 const WHATS_NEW = {
   "1.2.0": [
     "«لحن برند سایت» در «تنظیمات» افزونه وردپرس: جت‌سئو نوشته‌های منتشرشده سایت شما را می‌خواند و راهنمای لحن آن را می‌نویسد. ویرایشش کنید یا فایلش را بگیرید؛ خبرهای تازه با همین لحن نوشته می‌شوند.",
+    "«واژه‌نامه» در همان لحن برند: به‌جای چه واژه‌ای چه نوشته شود و کدام واژه‌ها ممنوع است.",
+    "در ویرایشگر وردپرس، پیش از انتشار: تصویر شاخص، تیتر، توضیح متا، نامک و واژه‌نامه بررسی می‌شود، خبرهای مرتبط سایت با یک کلیک لینک می‌شوند، و تیتر و تصویر منبع را همان‌جا انتخاب می‌کنید. کنار یوست، رنک مث و افزونه جت‌سئو هم کار می‌کند.",
     "خبری که فقط متن یک منبعش خوانده شود هم نوشته می‌شود: با ساختار تازه و نام رسانه، و با یادآوری اینکه پیش از انتشار با منبع دیگری تأییدش کنید.",
   ],
   "1.1.0": [
@@ -2743,19 +2745,23 @@ async function showWhatsNew() {
 
 // «لحن برند سایت» in the WordPress plugin's settings (its includes/voice.php): a Markdown guide to the site's own style, one
 // for the site, which the plugin sends with every story to write. JetSEO makes it from the site's posts, on the owner's
-// credits, and an editor may change it or write it by hand; the others read it.
+// credits, and an editor may change it or write it by hand; the others read it. Its part «## واژه‌نامه» is the newsroom's own
+// words: the plugin reads its lines (jetseo_news_glossary), looks for them before a post is published, and keeps them when
+// the guide is made again.
+const GLOSSARY = "## واژه‌نامه\n- به‌جای «…» بنویس «…»\n- ننویس: «…»، «…»";
 async function showVoice(card) {
   if (!window.newsWordPress?.voice || !state?.writing) return;
   let v = await window.newsWordPress.voice();
   if (!card.isConnected || v.text == null) return;
   card.innerHTML = `<h3>لحن برند سایت</h3>
-    <p class="muted" style="margin:0">جت‌سئو آخرین نوشته‌های منتشرشده همین سایت را می‌خواند و راهنمای لحن آن را می‌نویسد: خطاب به خواننده، تیتر، لید، واژه‌ها و نکات برند. «جت‌سئو بنویسد» خبرهای تازه را با همین راهنما می‌نویسد. برای همه کاربران این سایت یکی است.</p>
+    <p class="muted" style="margin:0">جت‌سئو آخرین نوشته‌های منتشرشده همین سایت را می‌خواند و راهنمای لحن آن را می‌نویسد: خطاب به خواننده، تیتر، لید، واژه‌ها و نکات برند. «جت‌سئو بنویسد» خبرهای تازه را با همین راهنما می‌نویسد. برای همه کاربران این سایت یکی است. در بخش «واژه‌نامه» بنویسید به‌جای چه واژه‌ای چه بیاید و کدام واژه‌ها ممنوع است؛ پیش از انتشار هم در ویرایشگر وردپرس بررسی می‌شود و با ساختن دوباره پاک نمی‌شود.</p>
     <textarea id="voice-text" dir="auto" rows="10" maxlength="6000" aria-label="راهنمای لحن برند" placeholder="هنوز راهنمایی نیست. آن را از نوشته‌های سایت بسازید یا خودتان بنویسید."></textarea>
     <p class="muted" id="voice-note" role="status" style="margin:0"></p>
     <div class="actions"><button class="btn small" type="button" id="voice-build"></button>
+      <button class="btn ghost small" type="button" id="voice-words">واژه‌نامه</button>
       <button class="btn ghost small" type="button" id="voice-file">فایل md</button></div>`;
   card.hidden = false;
-  const [text, note, build, file] = ["text", "note", "build", "file"].map((id) => document.getElementById(`voice-${id}`));
+  const [text, note, build, words, file] = ["text", "note", "build", "words", "file"].map((id) => document.getElementById(`voice-${id}`));
   const { maxCredits, left } = state.writing;
   const short = left != null && left < maxCredits;
   // what a run costs stays in sight beside why the last one failed
@@ -2769,6 +2775,7 @@ async function showVoice(card) {
     text.value = v.text;
     text.readOnly = !v.can || v.running;
     build.hidden = !v.can;
+    words.hidden = !v.can || v.running;
     build.disabled = v.running || short;
     build.textContent = v.running ? "در حال ساختن…" : v.text ? "ساختن دوباره از نوشته‌ها" : "ساختن از نوشته‌های سایت";
     delete build.dataset.sure;
@@ -2806,6 +2813,15 @@ async function showVoice(card) {
     await ask("build");
     draw();
     if (v.running) follow();
+  };
+  // to the glossary, made ready to fill in when there is none; it is saved with what is typed there
+  words.onclick = async () => {
+    await saving;
+    if (!/^#{1,3}[ \t]*واژه[\u200c ]?نامه/m.test(text.value)) text.value = `${text.value.trim()}\n\n${GLOSSARY}`.trim();
+    const at = text.value.search(/^#{1,3}[ \t]*واژه[\u200c ]?نامه/m);
+    const blank = text.value.indexOf("…", at);
+    text.focus();
+    if (blank < 0) text.setSelectionRange(at, at); else text.setSelectionRange(blank, blank + 1);
   };
   file.onclick = async () => { await saving; saveFile(new Blob([v.text], { type: "text/markdown" }), "لحن برند", "md"); };
   draw();
