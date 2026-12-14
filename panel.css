@@ -176,6 +176,9 @@ textarea { width: 100%; min-height: 60px; border: 1px solid var(--line); border-
 .write-box p { margin: 0 0 6px }
 .write-box .actions, .draft > .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
 .write-box .btn.small, .draft .btn.small { margin-inline-start: 0 }
+#voice textarea { margin: 8px 0 4px }
+#voice .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+#voice .btn.small { margin-inline-start: 0 }
 body.host .chrome-only, body.host.page #view, body:not(.host) .host-only { display: none }
 .btn:disabled { opacity: .5; cursor: default }
 .draft { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px }
