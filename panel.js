@@ -1897,7 +1897,11 @@ async function showWiki(id) {
   const list = document.getElementById("list");
   // Google's trends beside the Persian lists: an article people also search for gets «ترند گوگل» (lib.js wikiTrend)
   const google = mode === "rising" || mode === "top" ? newsList("google").then((res) => (res.status === 200 ? res.data.trends : null), () => null) : null;
-  const data = await freeApi(id, `wiki?mode=${mode}`, "آمار ویکی‌پدیا", list);
+  const asked = freeApi(id, `wiki?mode=${mode}`, "آمار ویکی‌پدیا", list);
+  // the other modes with it, so that they open at once: in the WordPress plugin each would make a connection of its own,
+  // which takes longer than these small lists
+  Object.keys(modes).forEach((m) => newsList(`wiki?mode=${m}`));
+  const data = await asked;
   if (!data) return;
   const trends = await google;
   if (id !== loadId) return;
