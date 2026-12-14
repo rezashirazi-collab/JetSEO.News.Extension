@@ -101,18 +101,77 @@ window.addEventListener("unhandledrejection", (e) => {
   toast(e.reason.message);
 });
 
+// A list on its way: cards in the shape of the ones to come, under the bar of busy().
+const GHOST_CARDS = `<div class="ghost-card" aria-hidden="true"><i class="skel"></i><i class="skel"></i><i class="skel"></i></div>`.repeat(4);
+const loading = () => `<div class="loading" aria-busy="true">
+  <p class="muted" role="status">${TAB_NAMES[tab] ? `در حال آماده‌کردن «${TAB_NAMES[tab]}»…` : "در حال بارگذاری…"}</p>${GHOST_CARDS}</div>`;
+
+// The bar under the header, with the logo's rocket at its tip, while answers are on their way (every newsList, and the
+// state). It goes as far as the share that has come; between two answers it creeps on, slower and slower, so that a
+// single slow one does not look stuck. It never goes back, and is full only when all have come.
+const loadBar = document.getElementById("loadbar");
+let barAsked = 0, barCame = 0, barAt = 0, barTimer = 0;
+function drawBar(at) {
+  barAt = Math.max(barAt, at);
+  loadBar.style.setProperty("--at", `${barAt * 100}%`);
+  loadBar.setAttribute("aria-valuenow", Math.round(barAt * 100));
+}
+function busy(answer) {
+  if (barCame === barAsked) {
+    // the first one: an answer within 150 ms draws no bar
+    clearInterval(barTimer);
+    barAsked = barCame = barAt = 0;
+    loadBar.hidden = true;
+    const from = Date.now();
+    barTimer = setInterval(() => {
+      if (loadBar.hidden && Date.now() - from < 150) return;
+      loadBar.hidden = false;
+      drawBar(barAt + (Math.min(0.95, (barCame + 0.85) / barAsked) - barAt) * 0.06);
+    }, 100);
+  }
+  barAsked++;
+  const came = () => {
+    barCame++;
+    if (barCame < barAsked) return drawBar(barCame / barAsked * 0.95);
+    clearInterval(barTimer);
+    drawBar(1);
+    // the full bar is seen before it goes
+    barTimer = setTimeout(() => { loadBar.hidden = true; }, 450);
+  };
+  answer.then(came, came);
+}
+newsList.onAsk = busy;
+
 function setBanner(html, bad = false) {
   banner.hidden = !html;
   banner.className = bad ? "bad" : "";
   banner.innerHTML = html ?? "";
 }
 
+// What the list that start() ends with will ask for, as { path, body }: what the one on screen asked (⟳), or, when the
+// panel has just opened, the dashboard's of the last time.
+async function expectedLists() {
+  if (state) return [...newsKept.values()].filter((kept) => kept.used >= shownAt);
+  if (tab !== "dash" || askedDraft) return [];
+  // a notification's click opens another list (takeGo): that one must not wait for the dashboard's
+  const { newsGo } = await chrome.storage.session.get("newsGo").catch(() => ({}));
+  if (newsGo) return [];
+  const { newsDashPaths = [] } = await chrome.storage.local.get("newsDashPaths").catch(() => ({}));
+  return newsDashPaths.map((path) => ({ path }));
+}
+
 async function start() {
   const account = await newsAccount();
   if (!account) return signedOut();
   // ⟳ over a list: it stays in sight while the state loads, so show() can keep its place
-  if (!main.querySelector(".card")) main.innerHTML = `<div class="empty">در حال بارگذاری…</div>`;
-  const res = await newsApi("state");
+  if (!main.querySelector(".card")) main.innerHTML = loading();
+  const asked = newsApi("state");
+  busy(asked);
+  // asked together with the state, not after it
+  const lists = await expectedLists();
+  newsForget();
+  lists.forEach(({ path, body }) => newsList(path, body));
+  const res = await asked;
   if (res.status === 401) return signedOut();
   if (res.status !== 200) {
     state = null;
@@ -265,6 +324,8 @@ function signedOut() {
   state = null;
   // another account may sign in to this panel: it must not see the last one's dashboard
   dashCache.clear();
+  newsForget();
+  chrome.storage.local.remove("newsDashPaths").catch(() => {});
   renderNav();
   clearList();
   who.textContent = "";
@@ -510,6 +571,7 @@ async function onMark(e) {
   b.disabled = true;
   const res = await newsApi(`mark?storyId=${encodeURIComponent(b.dataset.story)}&status=${encodeURIComponent(b.dataset.mark)}`, "POST");
   if (res.status === 200) {
+    newsForget(NEWS_MARKED);
     // the notification's stories show the new mark too, wherever it was set
     refreshTold();
     return show(tab);
@@ -761,6 +823,7 @@ async function showDash(id) {
   const d = Object.fromEntries(Object.entries(paths).map(([name, path]) => [name, path ? dashCache.get(path) : null]));
   d.week = dashCache.get("week");
   const wait = (...names) => names.some((name) => d[name] === undefined);
+  let settled = false;
   // a section that waits for its answer is drawn as a skeleton; one without a «همه» tab, or with skeleton false, is not
   // id: the card's in DASH_CARDS
   const section = (id, title, go, body, skeleton = true) => (off.has(id) ? "" : dashSection(title, go, body || (skeleton && go && wait(DASH_WAITS[go]) && SKELETON)));
@@ -838,8 +901,9 @@ async function showDash(id) {
     }
     return planStatus(item, r.story?.ours ?? r.ours, !!mine);
   };
-  // the subjects' monthly searches, asked once for the phrases not asked yet; the answer draws the plan again
-  const ask = a ? [...new Set(plan.map((r) => r.angles))].filter((p) => p && !planVolumes.has(p)) : [];
+  // the subjects' monthly searches, asked once for the phrases not asked yet; the answer draws the plan again. Not before
+  // every list has come: each one changes the plan, and would ask for its few phrases on its own
+  const ask = a && settled ? [...new Set(plan.map((r) => r.angles))].filter((p) => p && !planVolumes.has(p)) : [];
   if (ask.length) {
     ask.forEach((p) => planVolumes.set(p, 0));
     newsApi("keywords", "POST", ask).then((res) => {
@@ -850,16 +914,18 @@ async function showDash(id) {
   const guide = !guided && plan.length ? plan.findIndex((r) => !done.has(r.key)) : -1;
   const week = planWeek(log, dayKey());
   const planned = plan.filter((r) => done.has(r.key)).length;
-  const planHtml = `<section class="card plan-card"><h3 class="head"><span>برنامه نوشتن امروز</span>${planned ? `<span class="badge ok">${fa(planned)} از ${fa(plan.length)} نوشته شد</span>` : ""}</h3>
+  // closed until the member opens it, and so are its rows (openDesks, after patch below): only the headlines are in sight
+  const planHtml = `<details class="card plan-card" data-desk="plan"><summary><h3 class="head"><span>برنامه نوشتن امروز</span>
+      <span class="plan-note">${planned ? `${fa(planned)} از ${fa(plan.length)} نوشته شد` : plan.length ? `${fa(plan.length)} مطلب` : ""}</span></h3></summary>
     ${week.done ? `<div class="plan-week" title="از روی «نوشتم»‌های همین مرورگر"><span>این هفته: <b>${fa(week.done)}</b> مطلب از برنامه${
       week.first ? ` · <b>${fa(week.first)}</b> بار اول منتشر کردید` : ""}${week.streak > 1 ? ` · <b>${fa(week.streak)}</b> روز پشت سر هم` : ""}</span>
       <span class="week-bars" aria-hidden="true">${week.days.map((x) => `<i style="height:${Math.min(100, 20 + 16 * x.done)}%" class="${x.done ? "on" : ""}" title="${new Date(`${x.day}T12:00:00`).toLocaleDateString("fa-IR", { weekday: "long" })}: ${fa(x.done)}"></i>`).join("")}</span></div>` : ""}
     ${plan.length ? `${guide >= 0 ? `<div class="plan-guide hint">بار اول است؟ ردیف‌ها به ترتیب اولویت‌اند. روی ردیف ${fa(guide + 1)} قدم‌ها را به ترتیب بزنید: ببینید مردم چه می‌پرسند، پیش‌نویس بگیرید، به تیم بگویید و بعد از انتشار «نوشتم» را بزنید. <button class="btn ghost small" type="button" data-plan-guide>فهمیدم</button></div>`
-      : `<p class="muted plan-intro">از بالا شروع کنید: هر ردیف می‌گوید چرا الان و چه نوع مطلبی. ۱. ببینید مردم چه می‌پرسند، ۲. با هوش مصنوعی پیش‌نویس بگیرید، ۳. بنویسید و «نوشتم» را بزنید.</p>`}
-      <ol class="plan">${plan.map((r, n) => planRow(r, n, { done: done.has(r.key), tip: plan.findIndex((x) => x.kind === r.kind && !done.has(x.key)) === n,
-        guide: n === guide, volume: planVolumes.get(r.angles), status: done.has(r.key) && status(r) })).join("")}</ol>`
+      : `<p class="muted plan-intro">از بالا شروع کنید. روی هر ردیف بزنید تا دلیل پیشنهاد و دکمه‌های نوشتن باز شود.</p>`}
+      <ol class="plan">${plan.map((r, n) => planRow(r, n, { done: done.has(r.key), taken: r.story ? takenBadge(r.story, now) : "", guide: n === guide,
+        volume: planVolumes.get(r.angles), status: done.has(r.key) && status(r) })).join("")}</ol>`
       : wait("google", "wiki", "days", "topics", "gap", "tg", "social") ? SKELETON : `<p class="muted" style="margin:0">فعلاً پیشنهادی نیست؛ چند دقیقه دیگر دوباره سر بزنید.</p>`}
-    ${a ? "" : `<p class="muted plan-more">با اشتراک، سوژه‌هایی که رقبا زده‌اند و شما نه، سوژه‌های داغ رسانه‌ها و آنچه فقط در تلگرام آمده هم وارد این برنامه می‌شوند. <a href="${safeUrl(state?.panelUrl)}" target="_blank" rel="noopener">خرید یا ۷ روز رایگان</a></p>`}</section>`;
+    ${a ? "" : `<p class="muted plan-more">با اشتراک، سوژه‌هایی که رقبا زده‌اند و شما نه، سوژه‌های داغ رسانه‌ها و آنچه فقط در تلگرام آمده هم وارد این برنامه می‌شوند. <a href="${safeUrl(state?.panelUrl)}" target="_blank" rel="noopener">خرید یا ۷ روز رایگان</a></p>`}</details>`;
 
   // «جا مانده‌ها»: the three lists that answer «what did I miss?», as one block: what the competitors told, what the
   // foreign media told, and what only Telegram channels told so far. A list switched off in the settings has no tile.
@@ -991,6 +1057,8 @@ async function showDash(id) {
     section("days", `مناسبت‌های امروز${days?.solar ? ` (${esc(days.solar)})` : ""}`, "days", days && (round.length || days.occasions?.length) && `<ul class="list">${[
       ...(days.occasions ?? []).slice(0, 3).map((o) => `<li>${esc(o)}</li>`),
       ...round.slice(0, 4).map((e) => `<li>${esc(e.what)}: <span class="muted"><b>${fa(e.ago)}امین سالگرد</b></span></li>`)].join("")}</ul>`));
+  // what is open is not in the plan's HTML: patch would take an opened row for a changed plan and draw all of it again
+  for (const el of main.querySelectorAll(".plan-card, .plan-row > details")) if (openDesks.has(el.dataset.desk)) el.open = true;
   for (const li of main.querySelectorAll(".plan-row:not(.done)")) {
     const old = opened.get(li.dataset.planKey);
     if (!old || old === li) continue;
@@ -1004,9 +1072,11 @@ async function showDash(id) {
   };
 
   draw();
+  // for the next opening (start)
+  chrome.storage.local.set({ newsDashPaths: Object.values(paths).filter(Boolean) }).catch(() => {});
   await Promise.all([...Object.entries(paths).map(async ([name, path]) => {
     if (!path) return;
-    const r = await newsApi(path);
+    const r = await newsList(path);
     if (id !== loadId) return;
     d[name] = r.status === 200 ? r.data : null;
     if (d[name]) dashCache.set(path, d[name]);
@@ -1018,6 +1088,9 @@ async function showDash(id) {
   })]);
   // signed out while it loaded (newsApi drops the account on a 401)
   if (id === loadId && !(await newsAccount())) return signedOut();
+  if (id !== loadId) return;
+  settled = true;
+  draw();
 }
 
 // Draws html (a row of elements) into box and leaves alone the elements that are the same as last time: a card that did
@@ -1053,24 +1126,25 @@ const STALLED_MINUTES = 45;
 const dashStory = (s, badges) => `<li><a dir="auto" title="${esc(s.title)}" href="${safeUrl(s.items?.[0]?.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>${badges}
   <span class="muted">${s.sources ? `${fa(s.sources)} منبع` : s.channels ? `${fa(s.channels)} کانال` : ""}</span>${s.mark?.status === "taken" ? "" : takeButton(s)}</li>`;
 
-// A row of «برنامهٔ نوشتن امروز» (lib.js writingPlan): why now, what kind of piece, and its steps in order. A «.card»,
-// so the angles and copy handlers find its own buttons and «.angles». o: { done, tip (the first row of its kind says
-// how to write it), guide (the first-run bubbles on its steps), volume (monthly searches of its subject), status (what
-// became of a written one) }.
-const PLAN_TONES = { news: "late", explain: "trend", video: "media", prep: "ok" };
+// A row of «برنامهٔ نوشتن امروز» (lib.js writingPlan): its headline and what kind of piece; opened, why now, how to write
+// it and its steps in order. A «.card», so the angles and copy handlers find its own buttons and «.angles». o: { done,
+// taken (who writes it, as a badge), guide (open, with the first-run bubbles on its steps), volume (monthly searches of
+// its subject), status (what became of a written one) }.
 const planRow = (r, n, o) => {
   const g = (text) => (o.guide ? ` data-guide="${text}"` : "");
   return `<li class="card plan-row${o.done ? " done" : ""}${o.guide ? " guide" : ""}" data-plan-key="${esc(r.key)}">
-  <div class="plan-head"><span class="rank">${o.done ? "✓" : fa(n + 1)}</span>
-    ${r.href ? `<a dir="auto" href="${safeUrl(r.href)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : `<b dir="auto">${esc(r.title)}</b>`}
-    <span class="badge ${PLAN_TONES[r.kind]}">${PLAN_KINDS[r.kind].name}</span>${(r.why ?? []).map((w) => `<span class="badge ${w.tone}">${esc(w.text)}</span>`).join("")}
-    ${o.volume ? `<span class="badge" title="«${esc(r.angles)}» در گوگل">${fa(o.volume)} جستجو در ماه</span>` : ""}</div>
-  ${o.done ? (o.status ? `<div class="plan-status">${o.status}</div>` : "") : o.tip ? `<div class="muted plan-tip">${PLAN_KINDS[r.kind].name}: ${PLAN_KINDS[r.kind].tip}</div>` : ""}
-  <div class="actions">${o.done ? "" : `<button class="btn ghost small" type="button" data-angles="${esc(r.angles)}" title="آنچه مخاطب همراه این سوژه جستجو می‌کند"${g("ایده تیتر")}>۱. مردم چه می‌پرسند؟</button>
+  <details data-desk="plan:${esc(r.key)}"${o.guide ? " open" : ""}><summary class="plan-head"><span class="rank">${o.done ? "✓" : fa(n + 1)}</span>
+    <b dir="auto">${esc(r.title)}</b>${o.done ? "" : o.taken}<span class="plan-note">${PLAN_KINDS[r.kind].name}</span></summary>
+  <div class="plan-why">${(r.why ?? []).map((w) => `<span class="badge ${w.tone}">${esc(w.text)}</span>`).join("")}
+    ${o.volume ? `<span class="badge" title="«${esc(r.angles)}» در گوگل">${fa(o.volume)} جستجو در ماه</span>` : ""}
+    ${r.href ? `<a href="${safeUrl(r.href)}" target="_blank" rel="noopener">دیدن منبع</a>` : ""}</div>
+  ${o.done ? "" : `<div class="muted plan-tip">${PLAN_KINDS[r.kind].tip}</div>`}
+  <div class="actions">${o.done ? "" : `<button class="btn ghost small" type="button" data-angles="${esc(r.angles)}" title="آنچه مخاطب همراه این سوژه جستجو می‌کند"${g("ایده تیتر")}>مردم چه می‌پرسند؟</button>
     ${promptButton(r.story ?? { title: r.title, items: r.href ? [{ title: r.title, url: r.href, source: "" }] : [] }, r.promptKind ?? "new").replace("<button ", `<button${g("پیش‌نویس آماده")} `)}
     ${r.story ? takeButton(r.story).replace("<button ", `<button${g("به تیم بگویید")} `) : ""}`}
     <button class="btn ghost small" type="button" data-plan-done="${esc(r.key)}"${g("بعد از انتشار")}>${o.done ? "برگرداندن" : "نوشتم ✓"}</button></div>
-  <div class="angles"></div></li>`;
+  <div class="angles"></div></details>
+  ${o.done && o.status ? `<div class="plan-status">${o.status}</div>` : ""}</li>`;
 };
 // What became of a written row, from the dashboard's «مطالب ما» (lib.js planPublished): published, and how it went
 // against the competitors; or not on the site yet. item: the article, or null; known: «مطالب ما» was read.
@@ -1112,6 +1186,7 @@ main.addEventListener("click", async (e) => {
   // for «کارنامه تیم» (with the module), before the dashboard asks for it again; a server without it changes nothing here
   if (state?.access) await newsApi(undo ? `written?key=${encodeURIComponent(key)}&undo=true`
     : `written?key=${encodeURIComponent(key)}&title=${encodeURIComponent(planRows.get(key)?.title ?? "")}&kind=${planRows.get(key)?.kind ?? ""}`, "POST");
+  newsForget(/^team-week/);
   show("dash");
 });
 // «من می‌نویسم» on a row: the row stays on the plan (a taken story leaves the other lists for «تیم الان چه می‌نویسد»)
@@ -1159,8 +1234,9 @@ async function weekAhead() {
   const { newsWeekAhead: kept } = await chrome.storage.local.get("newsWeekAhead").catch(() => ({}));
   if (kept?.day === dayKey()) return kept.days;
   const days = [];
-  for (let offset = 2; offset <= 7; offset++) {
-    const res = await newsApi(`days?offset=${offset}`);
+  const answers = await Promise.all([2, 3, 4, 5, 6, 7].map((offset) => newsList(`days?offset=${offset}`)));
+  for (const [n, res] of answers.entries()) {
+    const offset = n + 2;
     if (res.status !== 200) return days.length ? days : null;
     if (days.some((x) => x.solar === res.data.solar)) break;
     days.push({ offset, solar: res.data.solar, occasions: res.data.occasions ?? [], entries: (res.data.entries ?? []).filter((x) => x.ago % 5 === 0) });
@@ -1179,7 +1255,8 @@ function bars(rows) {
       <span class="bar-val">${r.text}</span></div>`).join("")}</div>`;
 }
 
-// the desks opened on «پوشش به تفکیک میز»; toggle does not bubble, hence the capture
+// the desks opened on «پوشش به تفکیک میز», and the writing plan («plan») and its rows («plan:<key>»), until the panel
+// closes; toggle does not bubble, hence the capture
 const openDesks = new Set();
 main.addEventListener("toggle", (e) => {
   const name = e.target.dataset?.desk;
@@ -1214,7 +1291,7 @@ async function showTopics(id) {
     `<label>حداقل منبع <select id="min"${newsFocused(prefs) ? ` disabled title="با «فقط کلیدواژه‌های من»، سوژه‌های تک‌منبعی هم می‌آیند"` : ""}>${[2, 3, 5, 8].map((m) => `<option value="${m}" ${m === prefs.minSources ? "selected" : ""}>${fa(m)}</option>`).join("")}</select></label>
      <label><input id="tours" type="checkbox" ${prefs.topicHideOurs ? "checked" : ""} /> بدون آنچه زده‌ایم</label>`,
     (prefs.minSources !== 2 && !newsFocused(prefs) ? 1 : 0) + (prefs.topicHideOurs ? 1 : 0) + (prefs.topics.length ? 1 : 0))
-    + `<div id="twords" class="chips topics" role="group" aria-label="کلیدواژه‌های من" hidden></div><div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
+    + `<div id="twords" class="chips topics" role="group" aria-label="کلیدواژه‌های من" hidden></div><div id="list">${loading()}</div>`;
   wireControls();
   const bar = topicBar(prefs, () => show("topics"));
   if (bar) document.getElementById("fpanel").append(bar);
@@ -1265,7 +1342,7 @@ async function showTopics(id) {
   document.getElementById("q").oninput = (e) => { topicQuery = e.target.value; if (stories) render(); };
   // The words go along because only this browser knows the user's own: a followed subject is seldom among the 60
   // stories with the most sites, which is all «topics» sends.
-  const [res, byWords] = await Promise.all([newsApi(`topics?hours=${prefs.hours}&minSources=${topicMinSources(prefs)}`), newsApi(`watched?hours=${prefs.hours}`, "POST", prefs.watch)]);
+  const [res, byWords] = await Promise.all([newsList(`topics?hours=${prefs.hours}&minSources=${topicMinSources(prefs)}`), newsList(`watched?hours=${prefs.hours}`, prefs.watch)]);
   if (id !== loadId) return;
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -1319,14 +1396,14 @@ async function showGap(id) {
   main.innerHTML = controlsHtml(
     `${sites.length > 1 ? `<select id="site" aria-label="سایت">${sites.map((s) => `<option value="${s.id}" ${s.id === gapSite ? "selected" : ""}>${esc(s.domain)}</option>`).join("")}</select>` : `<strong dir="ltr">${esc(sites[0].domain)}</strong>`}
      ${hoursHtml(prefs)}`)
-    + `<div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
+    + `<div id="list">${loading()}</div>`;
   const siteSelect = document.getElementById("site");
   if (siteSelect) siteSelect.onchange = (e) => { gapSite = +e.target.value; show("gap"); };
   wireHours("gap");
   const site = sites.find((s) => s.id === gapSite) ?? sites[0];
   const list = document.getElementById("list");
   if (!site.hasFeed || !site.competitors) { list.innerHTML = gapGuide(site); return; }
-  const res = await newsApi(`gap?siteId=${site.id}&hours=${prefs.hours}`);
+  const res = await newsList(`gap?siteId=${site.id}&hours=${prefs.hours}`);
   if (id !== loadId) return;
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -1450,7 +1527,7 @@ async function showGlobal(id) {
      <label><input id="glseen" type="checkbox" ${prefs.globalHideSeen ? "checked" : ""} /> بدون آنچه در رسانه فارسی دیده شده</label>
      <label><input id="gldismissed" type="checkbox" ${globalShowDismissed ? "checked" : ""} /> نمایش ردشده‌های تیم</label>`,
     (category ? 1 : 0) + (prefs.globalHideSeen ? 1 : 0) + (globalShowDismissed ? 1 : 0)) +
-    `<div id="list"><div class="empty">در حال بارگذاری…</div></div></div>`;
+    `<div id="list">${loading()}</div></div>`;
   wireControls();
   document.getElementById("glhours").onchange = async (e) => { await saveNewsPrefs({ globalHours: +e.target.value }); show("global"); };
   document.getElementById("glsort").onchange = async (e) => { await saveNewsPrefs({ globalSort: e.target.value }); show("global"); };
@@ -1459,7 +1536,7 @@ async function showGlobal(id) {
   const cat = document.getElementById("glcat");
   if (cat) cat.onchange = async (e) => { await saveNewsPrefs({ globalCategory: e.target.value }); show("global"); };
   const list = document.getElementById("list");
-  const res = await newsApi(`foreign?hours=${prefs.globalHours}${category ? `&category=${encodeURIComponent(category)}` : ""}${sort.min ? `&minSources=${sort.min}` : ""}`);
+  const res = await newsList(`foreign?hours=${prefs.globalHours}${category ? `&category=${encodeURIComponent(category)}` : ""}${sort.min ? `&minSources=${sort.min}` : ""}`);
   if (id !== loadId) return;
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -1509,7 +1586,7 @@ async function showMine(id) {
       <button class="btn ghost" type="submit">بررسی سئو</button>
     </form>
     <div id="checkout"></div>
-    <div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
+    <div id="list">${loading()}</div>`;
   const msite = document.getElementById("msite");
   if (msite) msite.onchange = (e) => { gapSite = +e.target.value; show("mine"); };
   document.getElementById("checkform").onsubmit = (e) => {
@@ -1522,7 +1599,7 @@ async function showMine(id) {
   }
   const list = document.getElementById("list");
   if (!site.hasFeed) { list.innerHTML = gapGuide(site, true); return; }
-  const res = await newsApi(`mine?siteId=${site.id}&hours=24`);
+  const res = await newsList(`mine?siteId=${site.id}&hours=24`);
   if (id !== loadId) return;
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -1558,7 +1635,7 @@ async function compareTitles(item, domain, now, out) {
   out.innerHTML = `<div class="muted">در حال یافتن تیترهای دیگر…</div>`;
   const from = Math.min(Date.parse(item.at), Date.parse(item.at) - item.lagMinutes * 60000);
   const hours = Math.min(24, Math.max(1, Math.ceil((Date.parse(now) - from) / 3600000 + 0.05)));
-  const res = await newsApi(`topics?hours=${hours}&minSources=1`);
+  const res = await newsList(`topics?hours=${hours}&minSources=1`);
   if (res.status !== 200) { out.innerHTML = `<div class="muted">تیترها بارگذاری نشد.</div>`; return; }
   const ours = (i) => i.url === item.url || newsHost(i.domain) === newsHost(domain);
   const story = (res.data.stories ?? []).find((s) => s.items?.some((i) => i.url === item.url || (ours(i) && newsFold(i.title) === newsFold(item.title))));
@@ -1593,8 +1670,8 @@ async function runCheck(url, out) {
 // reads them through ai.jetseo.ir: Google Trends, Wikipedia and Wikimedia are filtered in Iran. 502 = not readable now.
 // out: where the loading and error text go, so the mode buttons above it stay usable when a list fails
 async function freeApi(id, path, what, out = main) {
-  out.innerHTML = `<div class="empty">در حال بارگذاری…</div>`;
-  const res = await newsApi(path);
+  out.innerHTML = loading();
+  const res = await newsList(path);
   if (id !== loadId) return null;
   if (res.status === 401) { signedOut(); return null; }
   if (res.status !== 200) { out.innerHTML = loadFailed(res, what); return null; }
@@ -1605,7 +1682,7 @@ async function freeApi(id, path, what, out = main) {
 function modeBar(modes, current, pick, extra = "") {
   main.innerHTML = `<div class="controls"><div class="seg" role="group" aria-label="نوع فهرست">${Object.entries(modes).map(([v, t]) =>
     `<button type="button" data-mode="${v}" class="${v === current ? "on" : ""}" aria-pressed="${v === current}">${t}</button>`).join("")}</div>${extra}</div>
-    <div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
+    <div id="list">${loading()}</div>`;
   main.querySelector(".seg").onclick = (e) => {
     const b = e.target.closest("button[data-mode]");
     if (b && b.dataset.mode !== current) pick(b.dataset.mode);
@@ -1819,7 +1896,7 @@ async function showWiki(id) {
   modeBar(modes, mode, (v) => { wikiMode = v; show("wiki"); });
   const list = document.getElementById("list");
   // Google's trends beside the Persian lists: an article people also search for gets «ترند گوگل» (lib.js wikiTrend)
-  const google = mode === "rising" || mode === "top" ? newsApi("google").then((res) => (res.status === 200 ? res.data.trends : null), () => null) : null;
+  const google = mode === "rising" || mode === "top" ? newsList("google").then((res) => (res.status === 200 ? res.data.trends : null), () => null) : null;
   const data = await freeApi(id, `wiki?mode=${mode}`, "آمار ویکی‌پدیا", list);
   if (!data) return;
   const trends = await google;
@@ -1926,9 +2003,9 @@ async function showWeek(id, list) {
 // «شبکه‌های اجتماعی» under «ترندها», with the stories every channel tells, with media and without.
 async function showTelegram(id) {
   const prefs = await newsPrefs();
-  main.innerHTML = `<div class="controls">${hoursHtml(prefs)}</div><div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
+  main.innerHTML = `<div class="controls">${hoursHtml(prefs)}</div><div id="list">${loading()}</div>`;
   wireHours("telegram");
-  const res = await newsApi(`telegram?mode=only&hours=${prefs.hours}`);
+  const res = await newsList(`telegram?mode=only&hours=${prefs.hours}`);
   if (id !== loadId) return;
   const list = document.getElementById("list");
   if (res.status === 403) return start();
@@ -2071,7 +2148,7 @@ async function showSocial(id) {
   if (bar) list.before(bar);
 
   const chances = mode === "media" && !!state?.access;
-  const [res, hot] = await Promise.all([newsApi(`social?hours=${prefs.hours}`), chances ? newsApi(`topics?hours=${prefs.hours}&minSources=1`) : null]);
+  const [res, hot] = await Promise.all([newsList(`social?hours=${prefs.hours}`), chances ? newsList(`topics?hours=${prefs.hours}&minSources=1`) : null]);
   if (id !== loadId) return;
   if (res.status === 401) return signedOut();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -2132,7 +2209,7 @@ function plainBars(rows) {
 // server's Rising), each written as its most viewed post writes it and with
 // the most viewed post that has it. «سوژه‌هایش» looks for the word in «عادی»; «دنبال کن» adds it to the watched words.
 async function showSocialWords(id, prefs, list) {
-  const res = await newsApi(`social?hours=${prefs.hours}`);
+  const res = await newsList(`social?hours=${prefs.hours}`);
   if (id !== loadId) return;
   if (res.status === 401) return signedOut();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -2175,7 +2252,7 @@ async function showSocialWords(id, prefs, list) {
 
 // «دیروز»: the ten stories most channels told yesterday, with media and without, and «کپی خلاصه» for the newsroom's group.
 async function showSocialDay(id, prefs, list) {
-  const res = await newsApi("social/day");
+  const res = await newsList("social/day");
   if (id !== loadId) return;
   if (res.status === 401) return signedOut();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
@@ -2215,7 +2292,7 @@ async function showMedia(id) {
     hoursHtml(prefs));
   wireHours("media");
   const mode = mediaMode;
-  const res = await newsApi(`topics?hours=${prefs.hours}&minSources=1`);
+  const res = await newsList(`topics?hours=${prefs.hours}&minSources=1`);
   if (id !== loadId) return;
   const list = document.getElementById("list");
   if (res.status === 403) return start();
@@ -2308,7 +2385,7 @@ async function toWordPress(id) {
 const DRAFT_STATUS = { reading: "در حال خواندن متن منابع…", writing: "در حال نوشتن…", done: "آماده", failed: "نوشته نشد" };
 
 async function showWrites(id) {
-  if (!main.querySelector("[data-draft]")) main.innerHTML = `<div class="empty">در حال بارگذاری…</div>`;
+  if (!main.querySelector("[data-draft]")) main.innerHTML = loading();
   const [res, posts] = await Promise.all([newsApi("writes"), window.newsWordPress?.posts()]);
   if (id !== loadId) return;
   wpPosts = posts ?? {};
@@ -2518,7 +2595,7 @@ main.addEventListener("click", async (e) => {
   const key = b.dataset.skip;
   // for the whole team too (api/News/mark; key = «site:story»): its other members stop seeing and being alerted of the
   // story. Not waited for: the local skip below already holds here, also with a server that has no marks yet.
-  const mark = (status) => newsApi(`mark?storyId=${encodeURIComponent(key.split(":")[1])}&status=${status}`, "POST");
+  const mark = (status) => newsApi(`mark?storyId=${encodeURIComponent(key.split(":")[1])}&status=${status}`, "POST").then(() => newsForget(NEWS_MARKED));
   mark("dismissed");
   await newsSetSkipped(key, true);
   card.hidden = true;
@@ -2785,7 +2862,11 @@ async function showSettings() {
 // start() takes it)
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type === "news-account") start();
-  if (message?.type === "news-go" && state) takeGo();
+  if (message?.type === "news-go" && state) {
+    // the background has just read a story the kept lists may not have yet
+    newsForget(NEWS_MARKED);
+    takeGo();
+  }
 });
 
 // the gap count from the background's last round, until the tab is opened

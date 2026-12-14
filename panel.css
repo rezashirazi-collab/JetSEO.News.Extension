@@ -122,6 +122,23 @@ fieldset.topics-pick legend { padding: 0; font-size: 13px }
 .skel.n { display: inline-block; width: 28px; height: 14px; margin: 0; vertical-align: middle }
 @keyframes skel { to { background-position: -200% 0 } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none } }
+/* a list on its way (panel.js loading): cards in the shape of the ones to come, fading down the page */
+.loading { animation: arrive .25s ease-out }
+.loading > p { margin: 4px 0 8px }
+.ghost-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px }
+.ghost-card .skel:first-child { height: 14px; width: 55% }
+.ghost-card .skel:nth-child(2) { width: 85% }
+.ghost-card .skel:nth-child(3) { width: 30% }
+.ghost-card:nth-of-type(2) { opacity: .75 } .ghost-card:nth-of-type(3) { opacity: .5 } .ghost-card:nth-of-type(4) { opacity: .25 }
+@keyframes arrive { from { opacity: 0; transform: translateY(4px) } }
+/* the bar on the header's lower edge (panel.js busy); --at: how far. It fills from the right, the way the page reads */
+#loadbar { --at: 0%; position: absolute; inset: auto 0 -2px; height: 3px; pointer-events: none }
+#loadbar i { display: block; height: 100%; width: var(--at); border-radius: 3px 0 0 3px; background: linear-gradient(to left, var(--brand), var(--accent)); transition: width .3s ease-out }
+#loadbar svg { position: absolute; top: 50%; right: var(--at); transform: translate(50%, -50%) rotate(-90deg); transition: right .3s ease-out; overflow: visible }
+#loadbar .flame { fill: #fb923c; transform-origin: 60px 116px; animation: flame .25s ease-in-out infinite alternate }
+@keyframes flame { from { transform: scaleY(.6) } to { transform: scaleY(1.15) } }
+@media (prefers-color-scheme: dark) { #loadbar path:last-of-type { fill: #e5e7eb } }
+@media (prefers-reduced-motion: reduce) { .loading, #loadbar .flame { animation: none } }
 /* a desk's row on «پوشش به تفکیک میز» opens its uncovered stories */
 details.desk summary { margin: 0; list-style: none }
 details.desk summary::-webkit-details-marker { display: none }
@@ -317,26 +334,37 @@ h4.part a { font-weight: 400; margin-inline-start: auto }
 .card.with-poster > div { flex: 1; min-width: 0 }
 .poster img { display: block; width: 96px; height: 54px; object-fit: cover; border-radius: 8px; background: var(--line) }
 
-/* «برنامه نوشتن امروز»: the dashboard's first card, full width, its rows in order of what to write first */
-.plan-card { border-top: 3px solid var(--brand) }
+/* «برنامه نوشتن امروز»: the dashboard's first card, full width, its rows in order of what to write first. Closed, it is
+   its heading; a closed row is its headline and the kind of piece. */
+.plan-card summary { margin: 0; color: inherit; list-style: none }
+.plan-card summary::-webkit-details-marker { display: none }
+.plan-card > summary h3 { margin: 0 }
+.plan-card[open] > summary { margin-bottom: 8px }
+.plan-note { flex: none; margin-inline-start: auto; color: var(--muted); font-size: 12px; font-weight: 400 }
+.plan-note::after { content: "‹"; display: inline-block; margin-inline-start: 8px; font-size: 14px; transition: transform .15s }
+details[open] > summary .plan-note::after { transform: rotate(-90deg) }
+.plan-card summary:hover :is(.plan-note, b, h3) { color: var(--brand) }
 .plan-intro { margin: 0 0 8px; font-size: 12px }
 .plan { list-style: none; margin: 0; padding: 0 }
 .card.plan-row { box-shadow: none; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0 }
 .card.plan-row:first-child { border-top: 0; padding-top: 0 }
-.plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px }
-.plan-head > a, .plan-head > b { flex: 0 1 auto; font-weight: 700; color: var(--text); text-decoration: none }
-.plan-head > a:hover { color: var(--brand); text-decoration: underline }
-.plan-head .rank { flex: none; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; text-align: center; font-size: 11.5px; font-weight: 700; background: var(--brand); color: #fff }
-.plan-tip { font-size: 12px; margin: 3px 0 0 }
-.plan-row .actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px }
+.plan-card .plan-head { display: flex; align-items: center; gap: 8px; font-size: inherit }
+.plan-head > b { flex: 0 1 auto; min-width: 0; font-weight: 400; color: var(--text) }
+details[open] > .plan-head > b { font-weight: 700 }
+.plan-head .rank { flex: none; min-width: 18px; text-align: center; font-size: 12px; color: var(--muted) }
+/* what a row opens, in line with its headline */
+.plan-why, .plan-tip, .plan-row .actions, .plan-row .angles, .plan-status { margin-inline-start: 26px }
+.plan-why { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; font-size: 12px }
+.plan-tip { font-size: 12px; margin-top: 4px }
+.plan-row .actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px }
 .plan-row .actions .btn.small { margin-inline-start: 0 }
 .plan-row .actions [data-plan-done] { margin-inline-start: auto }
 .plan-row.done .plan-head { opacity: .55 }
-.plan-row.done .plan-head > a, .plan-row.done .plan-head > b { text-decoration: line-through }
-.plan-row.done .rank { background: var(--ok) }
+.plan-row.done .plan-head > b { text-decoration: line-through }
+.plan-row.done .rank { color: var(--ok); font-weight: 700 }
 .plan-more { margin: 8px 0 0; font-size: 12px; border-top: 1px dashed var(--line); padding-top: 8px }
 /* a written row: what became of it on the team's site */
-.plan-status { font-size: 12px; margin: 3px 0 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center }
+.plan-status { font-size: 12px; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center }
 .plan-row.done .actions { margin-top: 2px }
 /* «کارنامه این هفته»: the week's numbers and a bar a day, today last */
 .plan-week { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); font-size: 12px }

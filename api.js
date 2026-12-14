@@ -60,23 +60,79 @@ async function newsSignOut() {
   }
 }
 
+// JetSEO's web server refuses the sixth request at once of one address with a 403 page, before CoreApi sees it (seen
+// 2026-12-14; a 403 of CoreApi is JSON), and the dashboard asks for a dozen: four at a time, the last one asked first, so
+// that a list just opened does not wait for the rest of the dashboard. Not in the WordPress plugin, whose requests go
+// together and are held to four there (host.js, jetseo_news_request_all).
+var NEWS_PARALLEL = 4;
+var newsRunning = 0;
+var newsLine = [];
+async function newsTurn(job) {
+  if (globalThis.newsWordPress) return job();
+  if (newsRunning >= NEWS_PARALLEL) await new Promise((go) => newsLine.push(go));
+  else newsRunning++;
+  try {
+    return await job();
+  } finally {
+    // the turn is handed on, or given back
+    const next = newsLine.pop();
+    if (next) next(); else newsRunning--;
+  }
+}
+
 // An api/News path, GET unless method says POST (the team's marks), with body as its JSON when given (the phrases of
 // «کلمات پرجستجو»): { status, data }. status 0 = no network; a 401 forgets the account.
 async function newsApi(path, method = "GET", body) {
   const account = await newsAccount();
   if (!account) return { status: 401, data: null };
+  const ask = () => fetch(`${NEWS_API}/${path}`, {
+    method, credentials: "omit",
+    headers: { "X-JetSEO-User": account.token, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
   try {
-    const response = await fetch(`${NEWS_API}/${path}`, {
-      method, credentials: "omit",
-      headers: { "X-JetSEO-User": account.token, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    return await newsTurn(async () => {
+      let response = await ask();
+      const json = () => response.headers.get("content-type")?.includes("json");
+      // refused by the web server all the same (NEWS_PARALLEL): others ask from this address too. Asked again a little later.
+      for (let wait = 300; response.status === 403 && !json() && wait <= 1200; wait *= 2) {
+        await new Promise((done) => setTimeout(done, wait + Math.random() * 200));
+        response = await ask();
+      }
+      if (response.status === 401) await chrome.storage.local.remove(NEWS_ACCOUNT_KEY);
+      const data = json() ? await response.json() : null;
+      return { status: response.status, data };
     });
-    if (response.status === 401) await chrome.storage.local.remove(NEWS_ACCOUNT_KEY);
-    const data = response.headers.get("content-type")?.includes("json") ? await response.json() : null;
-    return { status: response.status, data };
   } catch (error) {
     return { status: 0, data: null };
   }
+}
+
+// A list for the panel: newsApi, whose answer is kept for NEWS_KEEP_MS, so that a list opened from the dashboard (which
+// has just read it) or opened again is drawn at once, and one asked for twice at the same time is asked once. Shorter
+// than the panel's refresh (REFRESH_MS), which must get a new one. Only good answers are kept. body: a list asked with
+// POST (the watched words). The data is shared: read it, never change it.
+// The background never uses it: an alert, or a mark on a story, needs the story as it is now.
+var NEWS_KEEP_MS = 2 * 60 * 1000;
+var newsKept = new Map();
+function newsList(path, body) {
+  const key = body === undefined ? path : `${path} ${JSON.stringify(body)}`;
+  const kept = newsKept.get(key);
+  if (kept && Date.now() - kept.at < NEWS_KEEP_MS) { kept.used = Date.now(); return kept.answer; }
+  const answer = newsApi(path, body === undefined ? "GET" : "POST", body);
+  // used: when it was last asked for (panel.js start)
+  const entry = { path, body, at: Date.now(), used: Date.now(), answer };
+  newsKept.set(key, entry);
+  answer.then((res) => { if (res.status !== 200 && newsKept.get(key) === entry) newsKept.delete(key); });
+  // the panel's progress bar
+  newsList.onAsk?.(answer);
+  return answer;
+}
+
+// The kept lists are old: all of them, or those whose path matches (what a mark of the team changes: NEWS_MARKED).
+var NEWS_MARKED = /^(topics|gap|telegram|foreign|watched|social)\b/;
+function newsForget(which = /^/) {
+  for (const key of newsKept.keys()) if (which.test(key)) newsKept.delete(key);
 }
 
 // Counts one use of the foreign stories for JetSEO's own report (api/News/used: opening the list, reading or translating

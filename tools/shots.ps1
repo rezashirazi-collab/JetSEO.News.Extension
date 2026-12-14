@@ -33,7 +33,7 @@ if ($Check) {
         $dom = [IO.File]::ReadAllText("$work\dom.html", $utf8)
         $errors = if ($dom -match 'data-errors="([^"]*)"') { [Net.WebUtility]::HtmlDecode($Matches[1]) }
         # drawn: <main> holds more than its own end tag, and no skeleton is left waiting for an answer
-        $why = if ($dom -notmatch '<main id="main"[^>]*>\s*(?!</main>)\S') { "nothing drawn" } elseif ($dom -match 'class="skel"') { "still loading" }
+        $why = if ($dom -notmatch '<main id="main"[^>]*>\s*(?!</main>)\S') { "nothing drawn" } elseif ($dom -match 'class="(skel|loading)"') { "still loading" }
         if ($errors -or $why) { $failed++; "FAIL $shot$(if ($why) { ": $why" }) $errors" } else { "ok   $shot" }
     }
     exit [int]($failed -gt 0)

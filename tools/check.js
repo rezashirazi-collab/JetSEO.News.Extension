@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 // api.js is a plain script of top-level declarations, no module (the background loads it with importScripts): its
 // functions become the context's own
-const api = vm.createContext({ URL });
+const api = vm.createContext({ URL, setTimeout });
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "api.js"), "utf8"), api);
 // lib.js: the panel's rules that need no page, on top of api.js as in panel.html
 vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "lib.js"), "utf8"), api);
@@ -453,5 +453,53 @@ assert.ok(storyPrompt({ title: "Nvidia", sources: 2, items: [{ source: "Reuters"
   ctx.out.showTold({ tab: "global", title: "t", stories: stale });
   await new Promise((done) => setTimeout(done, 10));
   assert.strictEqual(rows(), "1,2,3+,");
+
+  // a list is asked once while its answer is kept, and again after a mark, when it is old, and when it failed; the web
+  // server's own 403 (a page: too many at once) is asked again, CoreApi's (JSON) is not
+  {
+    let calls = 0, answers = [];
+    const reply = (status, type, body) => ({ status, headers: { get: () => type }, json: async () => JSON.parse(body) });
+    const ctx = vm.createContext({ URL, setTimeout: (f) => setTimeout(f, 0), chrome: { storage: { local: { get: async () => ({ newsAccount: { token: "t" } }) } } },
+      fetch: async () => { calls++; return answers.shift() ?? reply(200, "application/json", '{"n":1}'); } });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "api.js"), "utf8"), ctx);
+    const [a, b] = await Promise.all([ctx.newsList("topics?hours=6"), ctx.newsList("topics?hours=6")]);
+    assert.ok(a === b && calls === 1);
+    await ctx.newsList("days?offset=0");
+    ctx.newsForget(ctx.NEWS_MARKED);
+    await ctx.newsList("days?offset=0");
+    assert.strictEqual(calls, 2);
+    await ctx.newsList("topics?hours=6");
+    assert.strictEqual(calls, 3);
+    ctx.newsKept.get("topics?hours=6").at -= ctx.NEWS_KEEP_MS;
+    await ctx.newsList("topics?hours=6");
+    assert.strictEqual(calls, 4);
+    answers = [reply(403, "text/html", ""), reply(403, "text/html", "")];
+    assert.strictEqual((await ctx.newsList("google")).status, 200);
+    assert.strictEqual(calls, 7);
+    answers = [reply(403, "application/json", '{"reason":"no-module"}')];
+    assert.strictEqual((await ctx.newsList("gap?siteId=1")).data.reason, "no-module");
+    await ctx.newsList("gap?siteId=1");
+    assert.strictEqual(calls, 9);
+    // a mark is on every list that has «من می‌نویسم»
+    assert.deepStrictEqual(["topics?hours=6", "gap?siteId=1", "telegram?mode=only", "foreign?hours=24", "watched?hours=6 []", "social?hours=6", "google", "days?offset=0", "mine?siteId=1"].filter((p) => !ctx.NEWS_MARKED.test(p)), ["google", "days?offset=0", "mine?siteId=1"]);
+    // four at a time, the last asked first of those that wait, and every turn is given back, after an error too; in the
+    // WordPress plugin all go at once
+    let running = 0, most = 0;
+    const order = [];
+    ctx.fetch = async (url) => {
+      most = Math.max(most, ++running);
+      order.push(url.split("/").pop());
+      await new Promise((done) => setTimeout(done, 2));
+      running--;
+      if (url.endsWith("p1")) throw new TypeError("no network");
+      return reply(200, "application/json", "{}");
+    };
+    const all = () => Promise.all([0, 1, 2, 3, 4, 5, 6].map((n) => ctx.newsApi(`p${n}`)));
+    assert.strictEqual((await all())[1].status, 0);
+    assert.ok(most === 4 && order[4] === "p6" && ctx.newsRunning === 0 && !ctx.newsLine.length);
+    ctx.newsWordPress = {};
+    await all();
+    assert.strictEqual(most, 7);
+  }
   console.log("ok");
 })().catch((error) => { console.error(error); process.exit(1); });
