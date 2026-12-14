@@ -251,6 +251,17 @@ const newsWithWatch = (s, prefs) => {
 // «فقط کلیدواژه‌های من» is on: only with words of the user's own, or every list would be empty.
 const newsFocused = (prefs) => !!prefs.watchOnly && prefs.watch.length > 0;
 
+// Of the user's own topics; while «فقط کلیدواژه‌های من» is on, the words choose the stories and the topics do not.
+const newsOnDesk = (s, prefs) => newsFocused(prefs) || !prefs.topics.length || !("topic" in s) || prefs.topics.includes(s.topic);
+
+// Every followed word of a story, for the word chips of «کلیدواژه‌های من»: all the user's own that mark it (watchWord is
+// only the first), then the one the server marked it by when that is a word of the team's.
+function newsWordsOf(s, prefs) {
+  const own = prefs.watch.filter((word) => newsWatchWord(s.title, s.items, { watch: [word] }));
+  const team = s.watchWord && !prefs.watch.some((word) => newsFold(word) === newsFold(s.watchWord)) ? [s.watchWord] : [];
+  return [...own, ...team];
+}
+
 // «رسانه‌های خارجی» stories as the user sees them: watch also for one of the user's own watched words (a Latin one, «openai»,
 // matches the English headlines as it is; the server set watch for the team's), and without the stories the team
 // dismissed unless showDismissed. The Persian filters (excluded words, topics, muted sources) do not apply.
@@ -263,16 +274,18 @@ function newsGlobal(stories, prefs, showDismissed = false) {
 
 // The stories the user's own filters leave: none of their words in any headline, none only from muted sources, and of
 // their own topics (prefs.topics, a desk of the newsroom; none = all the team shows). A story with a personal watched
-// word gets watch, as the team's watched words give it on the server, and a watched story stays whatever its topic
-// (the server's rule too). s.topic: CoreApi NewsTopics key or null; a server without topics sends no key: kept.
-function newsPersonal(stories, prefs) {
+// word gets watch, as the team's watched words give it on the server. In the alerts and on the dashboard a watched story
+// stays whatever its topic; with strict (the lists the topic chips are over) it does not: a «سهام عدالت» story under
+// «ورزشی» reads as a mistake, and the watched stories have a view of their own («کلیدواژه‌های من»).
+// s.topic: CoreApi NewsTopics key or null; a server without topics sends no key: kept.
+function newsPersonal(stories, prefs, strict = false) {
   const muted = new Set(prefs.muted.map((d) => d.toLowerCase()));
   return (stories ?? [])
     .map((s) => ({ ...s, items: (s.items ?? []).filter((i) => !muted.has(String(i.domain).toLowerCase())) }))
     .filter((s) => s.items.length > 0)
     .filter((s) => !s.items.some((i) => prefs.excluded.some((w) => newsMatches(newsFold(i.title), w))))
     .map((s) => newsWithWatch(s, prefs))
-    .filter((s) => !prefs.topics.length || !("topic" in s) || s.watch || prefs.topics.includes(s.topic))
+    .filter((s) => newsOnDesk(s, prefs) || (!strict && s.watch))
     // watch: one of the user's own words, or of the team's (set by the server)
     .filter((s) => !newsFocused(prefs) || s.watch);
 }

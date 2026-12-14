@@ -192,6 +192,38 @@ const PROMPT_FORMATS = {
 };
 const promptAs = (text, format) => text.slice(0, text.lastIndexOf(PROMPT_OUTPUT)) + promptOutput(PROMPT_FORMATS[format].output);
 
+// What JetSEO wrote (api/News/write/{id}, its result), for the member's own editor. body is plain text: a paragraph a
+// line, «## » before a subheading. draftHtml: what «کپی» puts on the clipboard, so a CMS takes the headings as
+// headings; with full, the Word file's extras too (the meta description, the tags, the sources, what to check).
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const draftBlocks = (body) => String(body ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean)
+  .map((l) => (l.startsWith("## ") ? { h: true, text: l.slice(3) } : { h: false, text: l }));
+const draftHtml = (r, title, full = false) => [
+  `<h1>${esc(title)}</h1>`, `<p><strong>${esc(r.lead)}</strong></p>`,
+  ...draftBlocks(r.body).map((b) => (b.h ? `<h2>${esc(b.text)}</h2>` : `<p>${esc(b.text)}</p>`)),
+  ...(full ? [
+    r.meta ? `<h2>توضیح متا</h2><p>${esc(r.meta)}</p>` : "",
+    r.tags?.length ? `<h2>برچسب‌ها</h2><p>${esc(r.tags.join("، "))}</p>` : "",
+    draftChecks(r).length ? `<h2>پیش از انتشار بررسی کنید</h2><ul>${draftChecks(r).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : "",
+    r.sources?.length ? `<h2>منابع</h2><ul>${r.sources.map((s) => `<li>${esc(s.name)}: <span dir="ltr">${esc(s.url)}</span></li>`).join("")}</ul>` : "",
+  ] : []),
+].filter(Boolean).join("\n");
+const draftText = (r, title) => [title, r.lead, ...draftBlocks(r.body).map((b) => b.text)].join("\n\n");
+// What the member has to look at first: the server's check of the text against its sources (no AI), then the AI's own
+// doubts. Some likeness is in every news text (names, titles, quotes); over this share it is worth a second writing.
+// The WordPress plugin says the same beside the draft (jetseo_news_checks of its draft.php): change both, the share too.
+const DRAFT_SIMILAR_MAX = 15;
+const draftChecks = (r) => {
+  const w = r.warnings ?? {};
+  return [
+    w.numbers?.length ? `این عددها در منابع پیدا نشد: ${w.numbers.map(fa).join("، ")}` : "",
+    ...(w.quotes ?? []).map((q) => `این نقل‌قول عیناً در منابع نیست: «${q}»`),
+    w.names?.length ? `این نام‌های لاتین در منابع پیدا نشد: ${w.names.join("، ")}` : "",
+    w.similar > DRAFT_SIMILAR_MAX ? `${fa(w.similar)}٪ متن عین جمله‌های منابع است؛ آن جمله‌ها را بازنویسی کنید.` : "",
+    ...(r.notes ?? []),
+  ].filter(Boolean);
+};
+
 // «شبکه‌های اجتماعی» (under «ترندها», free): what api/News/social answers, as the user sees it. mode "media": the stories
 // the Telegram channels told with a video or a photo, and Aparat's and YouTube's videos; "plain": the stories the
 // channels told in text. One row a story or video, by source; the user's own filters apply as on the story lists
@@ -214,7 +246,8 @@ function clock(seconds) {
   return text.replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
 }
 
-function socialRows(data, prefs, mode, sort) {
+// strict: the user's topics hold for a watched row too, as on the story lists (api.js newsPersonal).
+function socialRows(data, prefs, mode, sort, strict = false) {
   const muted = new Set(prefs.muted.map((d) => d.toLowerCase()));
   const telegram = ((mode === "media" ? data.media : data.plain) ?? []).map((e) => {
     const isMuted = (p) => muted.has(String(p.domain).toLowerCase());
@@ -235,8 +268,8 @@ function socialRows(data, prefs, mode, sort) {
   const mine = [...telegram, ...videos]
     .filter((r) => !prefs.excluded.some((w) => newsMatches(newsFold(r.title), w)))
     .map((r) => newsWithWatch(r, prefs))
-    // a watched row stays whatever its topic; a row of no known topic is not of the user's desks
-    .filter((r) => !prefs.topics.length || r.watch || prefs.topics.includes(r.topic))
+    // a row of no known topic (some have no topic key at all) is not of the user's desks
+    .filter((r) => newsOnDesk({ topic: null, ...r }, prefs) || (!strict && r.watch))
     .filter((r) => !newsFocused(prefs) || r.watch)
     .sort((SOCIAL_SORTS[sort] ?? SOCIAL_SORTS.channels).by);
   return Object.fromEntries(Object.keys(SOCIAL_SOURCES).map((source) => [source, mine.filter((r) => r.source === source)]));

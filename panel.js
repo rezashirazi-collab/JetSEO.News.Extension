@@ -16,7 +16,6 @@ let loadId = 0;
 // a page to check as «مطالب ما» opens (the right-click «بررسی سئو»)
 let pendingCheck = null;
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u ?? "")) ? esc(u) : "#");
 
 // Story topics from the state (CoreApi NewsTopics): offered = the team's «حوزه خبری» when the owner chose one, else all.
@@ -148,8 +147,21 @@ async function start() {
   if (state.topics && keep.length !== prefs.topics.length) await saveNewsPrefs({ topics: keep }).catch(() => {});
   showWhatsNew();
   if (await takeGo()) return;
+  // «پیش‌نویس در وردپرس» of the extension opens the WordPress plugin's copy of this page on that text
+  // (also when the member switched that list off: the link asked for it)
+  if (askedDraft && hasWrites()) {
+    openDraft = cameDraft = askedDraft;
+    askedDraft = null;
+    return show("writes");
+  }
   // the first time with the module (nothing of the member's own is stored yet): «what is your work here?» before the lists
-  if (a && !(await newsPrefsStored())) return showRoles();
+  if (a && !(await newsPrefsStored())) {
+    // the WordPress plugin knows it from what the user may do there; a setting that does not save asks instead
+    const role = window.newsWordPress?.role;
+    if (!ROLES[role] || !(await chooseRole(role).then(() => true, () => false))) return showRoles();
+    renderNav();
+    toast(`فهرست‌ها برای «${ROLES[role].name}» چیده شد؛ در «تنظیمات» عوض می‌شود.`);
+  }
   show(tab);
 }
 
@@ -276,6 +288,7 @@ function signedOut() {
 const TAB_NAMES = {
   dash: "داشبورد", topics: "سوژه‌های داغ", gap: "رقبا زده‌اند، ما نه", telegram: "تلگرام", media: "چندرسانه‌ای", global: "رسانه‌های خارجی",
   trends: "ترند گوگل", social: "شبکه‌های اجتماعی", keywords: "کلمات پرجستجو", wiki: "ویکی‌پدیا", days: "مناسبت‌ها", mine: "مطالب ما",
+  writes: "نوشته‌های من",
 };
 const GROUPS = [
   { key: "today", name: "امروز", tabs: ["dash"] },
@@ -284,6 +297,8 @@ const GROUPS = [
   // a tool the member types into, not a list of trends: a section of its own, one click from anywhere
   { key: "keywords", name: "کلمات پرجستجو", tabs: ["keywords"] },
   { key: "site", name: "سایت ما", tabs: ["mine"] },
+  // what JetSEO wrote for the member (hasWrites)
+  { key: "writes", name: "نوشته‌های من", tabs: ["writes"] },
 ];
 const subtabsNav = document.getElementById("subtabs");
 const settingsButton = document.getElementById("settings");
@@ -292,10 +307,14 @@ let hiddenTabs = [];
 // the list last open in each section, for the click on the section
 const lastTab = {};
 
+// «نوشته‌های من»: while JetSEO writes for this account, and after the module ended for the texts already paid for.
+const hasWrites = () => !!(state?.writing || state?.written);
+
 // A list this account may open now: the free ones without the module, «رسانه‌های خارجی» only when the server knows it
 // (a tier without it still gets the list, which says what it is), and none the user switched off.
 function tabAvailable(name) {
   if (!state || !TAB_NAMES[name] || hiddenTabs.includes(name)) return false;
+  if (name === "writes") return hasWrites();
   if (!state.access && !FREE_TABS.includes(name)) return false;
   return name !== "global" || "foreignNews" in state;
 }
@@ -351,7 +370,7 @@ function show(name) {
   renderFocus(name);
   // the list that opens says what it has to save, once it has drawn its rows
   setExport(null);
-  const drawn = ({ dash: showDash, topics: showTopics, gap: showGap, global: showGlobal, mine: showMine, trends: showTrends, keywords: showKeywords, wiki: showWiki, days: showDays, telegram: showTelegram, social: showSocial, media: showMedia, settings: showSettings })[name](id);
+  const drawn = ({ dash: showDash, topics: showTopics, gap: showGap, global: showGlobal, mine: showMine, writes: showWrites, trends: showTrends, keywords: showKeywords, wiki: showWiki, days: showDays, telegram: showTelegram, social: showSocial, media: showMedia, settings: showSettings })[name](id);
   if (keep) Promise.resolve(drawn).catch(() => {}).then(() => {
     if (id !== loadId) return;
     for (const d of main.querySelectorAll("details.more")) if (keep.open.has(d.closest(".card")?.querySelector("h3")?.textContent)) d.open = true;
@@ -390,12 +409,15 @@ function setExport(name, header, rows) {
 }
 exportButton.onclick = () => {
   if (!exportData) return;
+  saveFile(new Blob([newsCsv(exportData.header, exportData.rows)], { type: "text/csv;charset=utf-8" }), exportData.name, "csv");
+};
+function saveFile(blob, name, type) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([newsCsv(exportData.header, exportData.rows)], { type: "text/csv;charset=utf-8" }));
-  a.download = `jetseo-news-${exportData.name.replace(/[\\/:*?"<>|\s]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.href = URL.createObjectURL(blob);
+  a.download = `jetseo-news-${name.replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 80)}-${new Date().toISOString().slice(0, 10)}.${type}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+}
 // the server's local time, «2026-11-23T10:12:00», as a spreadsheet reads it
 const csvTime = (at) => String(at ?? "").replace("T", " ").slice(0, 16);
 // «کلیدواژه: تولید»: the watched word that marked a story or post (s.watchWord: the server's for the team's words, api.js
@@ -432,6 +454,8 @@ document.getElementById("refresh").onclick = () => start();
 // has no width for both names.
 const pageView = new URLSearchParams(location.search).get("view") === "tab" ? "tab" : "panel";
 document.body.classList.toggle("page", pageView === "tab");
+// inside the WordPress plugin (its host.js): what only a browser extension does is out of sight (.chrome-only)
+document.body.classList.toggle("host", !!window.newsWordPress);
 tabsNav.classList.toggle("side", pageView === "tab");
 let windowId = null;
 chrome.windows.getCurrent().then((w) => { windowId = w.id; });
@@ -1171,6 +1195,8 @@ main.addEventListener("click", (e) => {
 
 // the search box's text, kept across the refreshes
 let topicQuery = "";
+// «کلیدواژه‌های من» over «سوژه‌های داغ»: null = the whole list, "" = the stories of every followed word, else of one word
+let topicWord = null;
 // «بیشترین منبع» is the server's order; «رو به رشد»: the stories most sites picked up in the last risingMinutes
 const TOPIC_SORTS = {
   top: { name: "بیشترین منبع", by: () => 0 },
@@ -1188,7 +1214,7 @@ async function showTopics(id) {
     `<label>حداقل منبع <select id="min"${newsFocused(prefs) ? ` disabled title="با «فقط کلیدواژه‌های من»، سوژه‌های تک‌منبعی هم می‌آیند"` : ""}>${[2, 3, 5, 8].map((m) => `<option value="${m}" ${m === prefs.minSources ? "selected" : ""}>${fa(m)}</option>`).join("")}</select></label>
      <label><input id="tours" type="checkbox" ${prefs.topicHideOurs ? "checked" : ""} /> بدون آنچه زده‌ایم</label>`,
     (prefs.minSources !== 2 && !newsFocused(prefs) ? 1 : 0) + (prefs.topicHideOurs ? 1 : 0) + (prefs.topics.length ? 1 : 0))
-    + `<div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
+    + `<div id="twords" class="chips topics" role="group" aria-label="کلیدواژه‌های من" hidden></div><div id="list"><div class="empty">در حال بارگذاری…</div></div>`;
   wireControls();
   const bar = topicBar(prefs, () => show("topics"));
   if (bar) document.getElementById("fpanel").append(bar);
@@ -1197,27 +1223,59 @@ async function showTopics(id) {
   document.getElementById("tsort").onchange = async (e) => { await saveNewsPrefs({ topicSort: e.target.value }); show("topics"); };
   document.getElementById("tours").onchange = async (e) => { await saveNewsPrefs({ topicHideOurs: e.target.checked }); show("topics"); };
   let stories = null, now = null, note = "", hidden = "";
+  // the stories of the followed words (the user's and the team's), from one site up and whatever the user's own topics;
+  // the team's topics still hold for a word that is only the user's (the server's rule)
+  let followed = [];
   const list = document.getElementById("list");
+  const words = document.getElementById("twords");
+  // while «فقط کلیدواژه‌های من» is on, the list is that view already
+  const focused = newsFocused(prefs);
+  const drawWords = () => {
+    const counts = new Map(prefs.watch.map((w) => [w, 0]));
+    followed.forEach((s) => newsWordsOf(s, prefs).forEach((w) => counts.set(w, (counts.get(w) ?? 0) + 1)));
+    // the word was taken off the list, or its stories left the period
+    if (topicWord && !counts.get(topicWord)) topicWord = "";
+    words.hidden = !counts.size;
+    const chosen = topicWord ?? (focused ? "" : null);
+    const chip = (word, name, title = "") => `<button type="button" class="chip${word === chosen ? " on" : ""}" data-word="${word === null ? "" : esc(`=${word}`)}"
+      aria-pressed="${word === chosen}"${title ? ` title="${title}"` : ""}>${name}</button>`;
+    words.innerHTML = (focused ? "" : chip(null, "همه سوژه‌ها")) + chip("", `کلیدواژه‌های من <b>${fa(followed.length)}</b>`, "سوژه‌های کلمه‌هایی که شما یا تیم دنبال می‌کنید، از هر موضوعی و حتی با یک منبع")
+      + (chosen === null ? "" : [...counts].filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([w, n]) => chip(w, `${esc(w)} ${fa(n)}`)).join(""));
+  };
+  words.onclick = (e) => {
+    const b = e.target.closest("[data-word]");
+    if (!b) return;
+    topicWord = b.dataset.word ? b.dataset.word.slice(1) : null;
+    render();
+    words.querySelector(".on")?.focus();
+  };
   // any part of any headline, folded as the filters (ی/ي, digits, half-spaces)
   const render = () => {
     const q = newsFold(topicQuery);
-    const shown = (q ? stories.filter((s) => [s.title, ...s.items.map((i) => i.title)].some((t) => newsFold(t).includes(q))) : [...stories])
+    drawWords();
+    const byWord = focused || topicWord !== null;
+    const source = byWord ? followed.filter((s) => !topicWord || newsWordsOf(s, prefs).includes(topicWord)) : stories;
+    const shown = (q ? source.filter((s) => [s.title, ...s.items.map((i) => i.title)].some((t) => newsFold(t).includes(q))) : [...source])
       .filter((s) => !prefs.topicHideOurs || !s.ours)
       .sort((TOPIC_SORTS[prefs.topicSort] ?? TOPIC_SORTS.top).by);
     setExport("سوژه‌های داغ", STORY_HEADER, shown.map((s) => storyRow(s)));
     list.innerHTML = note + (shown.length ? shown.map((s) => storyCard(s, now)).join("")
-      : `<div class="empty">${q ? `سوژه‌ای با «${esc(topicQuery)}» نیست.` : newsFocused(prefs) ? "در این چند ساعت سوژه‌ای با کلیدواژه‌های شما نیست؛ ساعت‌های بیشتری را انتخاب کنید." : `در این چند ساعت سوژه‌ای با این تعداد منبع${prefs.topics.length ? " در موضوع‌های انتخاب‌شده" : ""} نیست.`}</div>`) + hidden;
+      : `<div class="empty">${q ? `سوژه‌ای با «${esc(topicQuery)}» نیست.` : byWord ? "در این چند ساعت سوژه‌ای با کلیدواژه‌های شما نیست؛ ساعت‌های بیشتری را انتخاب کنید." : `در این چند ساعت سوژه‌ای با این تعداد منبع${prefs.topics.length ? " در موضوع‌های انتخاب‌شده" : ""} نیست.`}</div>`) + (byWord ? "" : hidden);
   };
   document.getElementById("q").oninput = (e) => { topicQuery = e.target.value; if (stories) render(); };
-  // ponytail: under «فقط کلیدواژه‌های من» (topicMinSources) the server still sends only the 60 stories with the most
-  // sites, so a one-site story of a busy period can be left out; an api/News endpoint that searches the headlines for
-  // the words would find them all.
-  const res = await newsApi(`topics?hours=${prefs.hours}&minSources=${topicMinSources(prefs)}`);
+  // The words go along because only this browser knows the user's own: a followed subject is seldom among the 60
+  // stories with the most sites, which is all «topics» sends.
+  const [res, byWords] = await Promise.all([newsApi(`topics?hours=${prefs.hours}&minSources=${topicMinSources(prefs)}`), newsApi(`watched?hours=${prefs.hours}`, "POST", prefs.watch)]);
   if (id !== loadId) return;
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
-  const personal = newsPersonal(res.data.stories, prefs);
-  stories = await markFresh(personal);
+  const personal = newsPersonal(res.data.stories, prefs, true);
+  // a server without api/News/watched: the watched stories of the list itself
+  const watched = newsPersonal(byWords.status === 200 ? byWords.data.stories : res.data.stories, { ...prefs, topics: [] }).filter((s) => s.watch);
+  // both lists in one go: «جدید» is told once
+  const marked = new Map((await markFresh([...new Map([...personal, ...watched].map((s) => [s.id, s])).values()])).map((s) => [s.id, s]));
+  stories = personal.map((s) => marked.get(s.id));
+  followed = watched.map((s) => marked.get(s.id));
   hidden = hiddenNote(res.data.teamHidden ?? 0, (res.data.stories ?? []).length - personal.length);
   risingMinutes = res.data.risingMinutes ?? risingMinutes;
   now = res.data.now;
@@ -1276,14 +1334,17 @@ async function showGap(id) {
   if (id !== loadId) return;
   const key = (s) => `${site.id}:${s.id}`;
   risingMinutes = res.data.risingMinutes ?? risingMinutes;
-  const stories = newsPersonal(res.data.stories, prefs).filter((s) => !skipped.has(key(s)));
+  const stories = newsPersonal(res.data.stories, prefs, true).filter((s) => !skipped.has(key(s)));
   setExport(`رقبا زده‌اند ${site.domain}`, [...STORY_HEADER, "رقبایی که زده‌اند"], stories.map((s) => storyRow(s, [(s.competitors ?? []).join("، ")])));
   list.innerHTML = staleNote(res.data) + `<p class="muted">سوژه‌هایی که دست‌کم ${fa(res.data.minCompetitors)} رقیب از ${fa(res.data.competitors)} رقیب شما کار کرده‌اند و ${esc(res.data.site)} نه.</p>` +
     (stories.length ? stories.map((s) => storyCard(s, res.data.now, {
       meta: `<span>رقبا: ${esc((s.competitors ?? []).join("، "))}</span>`,
       menu: `<button class="btn ghost small" type="button" data-skip="${esc(key(s))}" title="کار نمی‌کنیم؛ برای همه تیم پنهان می‌شود و هشدار نمی‌دهد">رد شد</button>`,
     })).join("") : `<div class="empty">${emptyText(prefs, "جا نمانده‌اید؛ هرچه رقبا زده‌اند، شما هم زده‌اید.")}</div>`);
-  chrome.runtime.sendMessage({ type: "news-gap-seen", ids: stories.map((s) => `${site.id}:${s.id}`) }).catch(() => {});
+  // Every gap the icon's number counts (background.js pollOnce), a watched story of another topic too: one left out here
+  // would bring the number back at the next round, with nothing in this list to look at.
+  const counted = newsPersonal(res.data.stories, prefs);
+  chrome.runtime.sendMessage({ type: "news-gap-seen", ids: counted.map((s) => `${site.id}:${s.id}`) }).catch(() => {});
 }
 
 // «رسانه‌های خارجی»: stories several foreign (English) sources told, with the Persian headlines the server found for them,
@@ -1872,7 +1933,7 @@ async function showTelegram(id) {
   const list = document.getElementById("list");
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
-  const stories = newsPersonal(res.data.stories, prefs);
+  const stories = newsPersonal(res.data.stories, prefs, true);
   setExport("فقط در تلگرام", STORY_HEADER, stories.map((s) => storyRow(s)));
   // the owner asks for the channels of the team's field in the panel («سایت و رقبا»); JetSEO adds them after a look
   const own = state?.access?.role === "owner" ? ` <a href="${safeUrl((state?.panelUrl ?? "") + "?tab=sites")}" target="_blank" rel="noopener">پیشنهاد کانال تلگرام حوزه خودتان در پنل</a>` : "";
@@ -2015,7 +2076,7 @@ async function showSocial(id) {
   if (res.status === 401) return signedOut();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
   const now = res.data.now;
-  const rows = socialRows(res.data, prefs, mode, socialSort);
+  const rows = socialRows(res.data, prefs, mode, socialSort, true);
   // the hot stories that did not answer leave the list without its «فرصت» badges, not without its rows
   if (hot?.status === 200) rows.telegram = socialChance(rows.telegram, hot.data.stories);
   const sources = mode === "plain" ? ["telegram"] : socialSource ? [socialSource] : Object.keys(SOCIAL_SOURCES);
@@ -2100,7 +2161,7 @@ async function showSocialWords(id, prefs, list) {
       // one word of the phrase: its words need not stand together in every headline of the story
       socialQuery = find.dataset.word.split(" ")[0];
       // to the list that has it: «عادی», or «چندرسانه‌ای» when the channels told it only with media
-      const found = (mode) => socialRows(res.data, prefs, mode, "channels").telegram.some((r) => socialMatches(r, newsFold(socialQuery)));
+      const found = (mode) => socialRows(res.data, prefs, mode, "channels", true).telegram.some((r) => socialMatches(r, newsFold(socialQuery)));
       socialMode = found("plain") || !found("media") ? "plain" : "media";
       return show("social");
     }
@@ -2120,7 +2181,7 @@ async function showSocialDay(id, prefs, list) {
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
   const now = res.data.now;
   // the user's own words and topics, as on the two lists; yesterday's order is the server's (channels, then views)
-  const day = { media: socialRows(res.data, prefs, "media", "channels").telegram, plain: socialRows(res.data, prefs, "plain", "channels").telegram,
+  const day = { media: socialRows(res.data, prefs, "media", "channels", true).telegram, plain: socialRows(res.data, prefs, "plain", "channels", true).telegram,
     // which channel told the stories several channels told, first (the server's count, without the user's muted channels)
     channels: (res.data.channels ?? []).filter((c) => !prefs.muted.includes(String(c.domain).toLowerCase())) };
   const ranking = day.channels.length > 1 ? `<h4 class="part">کدام کانال زودتر گفت</h4>
@@ -2160,7 +2221,7 @@ async function showMedia(id) {
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
   const now = res.data.now;
-  const stories = newsPersonal(res.data.stories, prefs).map((s) => ({
+  const stories = newsPersonal(res.data.stories, prefs, true).map((s) => ({
     ...s, media: s.items.filter((i) => !i.telegram).map((i) => ({ ...i, kind: mediaKind(i) })).filter((i) => i.kind),
   }));
   if (mode === "chance") {
@@ -2180,14 +2241,210 @@ async function showMedia(id) {
     (made.length ? made.map((s) => storyCard(s, now, { meta: badges(s.media), body: rows(s.media) })).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت مطلب چندرسانه‌ای پیدا نشد.")}</div>`);
 }
 
+// JetSEO writes a story itself (api/News/write) when the server can (state.writing) and at least two sites told it: one
+// alone would be a copy of it. Not «update»: the team's own article is not among the sources.
+const canWrite = (s, kind) => !!state?.writing && kind !== "update" && s.id != null && s.sources >= 2;
 const promptButton = (s, kind) =>
-  `<button class="btn ghost small" type="button" data-copy="${esc(storyPrompt(s, kind))}" data-prompt${kind === "update" ? "" : " data-formats"} title="${PROMPT_KINDS[kind].hint}">نوشتن با هوش مصنوعی</button>`;
+  `<button class="btn ghost small" type="button" data-copy="${esc(storyPrompt(s, kind))}" data-prompt${kind === "update" ? "" : " data-formats"}${
+    canWrite(s, kind) ? ` data-write="${esc(s.id)}" data-kind="${kind}" title="جت‌سئو متن خبر را می‌نویسد، یا متن آماده را برای هوش مصنوعی خودتان کپی می‌کنید"`
+      : ` title="${PROMPT_KINDS[kind].hint}"`}>نوشتن با هوش مصنوعی</button>`;
+
+// The box the button opens on its card: what a run takes and from whom, before anything is spent; and the prompt to
+// copy, as it always was.
+function writeBox(card, b) {
+  const open = card.querySelector(".write-box");
+  if (open) return open.remove();
+  const { maxCredits, left } = state.writing;
+  const payer = state.access.role === "owner" ? "حساب شما" : `حساب ${esc(state.access.ownerName || "صاحب اشتراک")}`;
+  const short = left != null && left < maxCredits;
+  card.querySelector(".angles").insertAdjacentHTML("beforebegin", `<div class="write-box">
+    <p>جت‌سئو متن منابع این خبر را می‌خواند و تیتر، لید و متن تازه می‌نویسد. <b>حداکثر ${fa(maxCredits)} اعتبار</b> از ${payer} کم می‌شود، به اندازه کلمه‌هایی که نوشته شود؛ اگر نوشته نشد، چیزی کم نمی‌شود.</p>
+    ${left == null ? "" : `<p class="muted">از سقف این ماه شما ${fa(left)} اعتبار مانده است${short ? "؛ برای یک خبر کافی نیست. صاحب اشتراک می‌تواند سقف را در پنل بیشتر کند" : ""}.</p>`}
+    <div class="actions"><button class="btn small" type="button" data-write-start data-story="${b.dataset.write}" data-kind="${b.dataset.kind}" ${short ? "disabled" : ""}>جت‌سئو بنویسد</button>
+      <button class="btn ghost small" type="button" data-format="" data-prompt data-formats title="${PROMPT_KINDS[b.dataset.kind].hint}">کپی متن آماده برای ChatGPT</button></div></div>`);
+}
+main.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-write-start]");
+  if (!b) return;
+  b.disabled = true;
+  const card = b.closest(".card");
+  const res = await newsApi("write", "POST", { storyId: +b.dataset.story, kind: b.dataset.kind, angles: card.angles ?? [] });
+  if (res.status === 401 || res.status === 403) return start();
+  if (res.status === 202 || (res.status === 409 && res.data?.id)) {
+    if (res.status === 409) toast("نوشته قبلی شما هنوز تمام نشده است؛ بعد از آن دوباره بزنید.");
+    openDraft = res.data.id;
+    return show("writes");
+  }
+  b.disabled = false;
+  toast({ 402: "سقف اعتبار این ماه شما پر شده است.", 404: "منابع این خبر دیگر در فهرست نیست.", 503: "نوشتن خبر الان در دسترس نیست." }[res.status] ?? "شروع نشد و اعتباری کم نشد؛ دوباره امتحان کنید.");
+});
+
+// «نوشته‌های من»: the member's last runs; one is open at a time (openDraft), and stays open when the list is drawn again.
+// Inside the WordPress plugin each text becomes a draft post by itself (toWordPress, and wpPosts knows its editor); in the
+// browser «پیش‌نویس در وردپرس» opens that plugin's page on the text (state.wordpress), which does the same.
+let askedDraft = new URLSearchParams(location.search).get("draft");
+let openDraft = null;
+// a text the address asked for: its post is made as it opens (showWrites)
+let cameDraft = null;
+// the read texts by id, and the headline chosen of each
+const draftCache = new Map();
+const draftTitle = new Map();
+const titleIndex = (id) => draftTitle.get(id) ?? 0;
+const chosenTitle = (d) => d.result.titles[titleIndex(d.id)];
+const draftCard = (id) => [...main.querySelectorAll("[data-draft]")].find((c) => c.dataset.draft === id);
+// { text's id: its post's editor }, of the WordPress plugin
+let wpPosts = {};
+const wpButton = (id) => (wpPosts[id]
+  // the drawer stands beside a page that may hold a post being written: the editor opens in a tab of its own
+  ? `<a class="btn small" href="${safeUrl(wpPosts[id])}" target="${pageView === "tab" ? "_top" : "_blank"}">ویرایش در وردپرس</a>`
+  : `<button class="btn small" type="button" data-draft-wp>ساخت پیش‌نویس در وردپرس</button>`);
+// makes the text's post with the headline chosen, or gives the one there that headline; its editor, or null with a word why
+async function toWordPress(id) {
+  const post = await window.newsWordPress.createDraft(id, titleIndex(id));
+  if (post?.url) return (wpPosts[id] = post.url);
+  toast(post?.message || "پیش‌نویس ساخته نشد؛ دوباره امتحان کنید.");
+  return null;
+}
+const DRAFT_STATUS = { reading: "در حال خواندن متن منابع…", writing: "در حال نوشتن…", done: "آماده", failed: "نوشته نشد" };
+
+async function showWrites(id) {
+  if (!main.querySelector("[data-draft]")) main.innerHTML = `<div class="empty">در حال بارگذاری…</div>`;
+  const [res, posts] = await Promise.all([newsApi("writes"), window.newsWordPress?.posts()]);
+  if (id !== loadId) return;
+  wpPosts = posts ?? {};
+  if (res.status === 401) return start();
+  if (res.status !== 200) { main.innerHTML = loadFailed(res); return; }
+  const drafts = res.data.drafts ?? [];
+  const running = drafts.find((d) => d.status === "reading" || d.status === "writing");
+  if (running) followDraft(running.id);
+  main.innerHTML = `<p class="muted">خبرهایی که جت‌سئو برای شما نوشته است؛ فقط خودتان می‌بینید. ${window.newsWordPress ? "هر متن خودش در وردپرس پیش‌نویس می‌شود. " : ""}هیچ‌کدام خودکار منتشر نمی‌شود: بخوانید، اصلاح کنید و بعد منتشر کنید.</p>`
+    + (drafts.length ? drafts.map((d) => `<article class="card" data-draft="${esc(d.id)}">
+      <h3 dir="auto">${esc(d.story)}</h3>
+      <div class="meta"><span class="badge${d.status === "done" ? " ok" : d.status === "failed" ? " late" : " new"}">${DRAFT_STATUS[d.status] ?? ""}</span>
+        <span>${ago(d.at, res.data.now)}</span>${d.status === "done" ? `<span>${fa(d.credits)} اعتبار</span>
+        <span class="acts"><button class="btn ghost small" type="button" data-draft-open aria-expanded="false">دیدن متن</button>${window.newsWordPress ? `<span data-wp>${wpButton(d.id)}</span>` : ""}</span>` : ""}</div>
+      ${d.message ? `<p class="muted">${esc(d.message)}</p>` : ""}<div data-draft-out></div></article>`).join("")
+      : `<div class="empty">هنوز چیزی نوشته نشده است. روی یک سوژه «نوشتن با هوش مصنوعی» را بزنید.</div>`);
+  if (!openDraft) return;
+  await drawDraft(openDraft);
+  // opened from the extension's «پیش‌نویس در وردپرس»: that was the click
+  if (window.newsWordPress && cameDraft === openDraft && !wpPosts[openDraft]) await wpClick(openDraft);
+  cameDraft = null;
+}
+async function wpClick(id) {
+  const slot = draftCard(id)?.querySelector("[data-wp]");
+  if (!slot) return;
+  slot.firstElementChild.disabled = true;
+  const url = await toWordPress(id);
+  slot.innerHTML = wpButton(id);
+  if (url) toast("پیش‌نویس در وردپرس ساخته شد.");
+}
+
+// Asks after a run until it ends, whichever list is on screen: the member goes on reading while it is written.
+let followed = null;
+async function followDraft(id) {
+  if (followed === id) return;
+  followed = id;
+  let d = null;
+  const ended = () => d?.status === "done" || d?.status === "failed";
+  while (followed === id) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const res = await newsApi(`write/${id}`);
+    if (res.status === 401 || res.status === 404) break;
+    d = res.data;
+    if (ended()) break;
+    // reading → writing
+    const badge = draftCard(id)?.querySelector(".badge");
+    if (badge && DRAFT_STATUS[d?.status]) badge.textContent = DRAFT_STATUS[d.status];
+  }
+  if (followed === id) followed = null;
+  if (!ended()) return;
+  if (state?.writing?.left != null) state.writing.left = Math.max(0, state.writing.left - d.credits);
+  const made = d.status === "done" && window.newsWordPress && await toWordPress(id);
+  if (tab === "writes") return show("writes");
+  if (made) return toast("خبر شما نوشته شد و در وردپرس پیش‌نویس است.");
+  toast(d.status === "done" ? "خبر شما نوشته شد؛ در «نوشته‌های من» است." : "خبر نوشته نشد و اعتباری کم نشد؛ دلیلش در «نوشته‌های من» است.");
+}
+
+async function drawDraft(id) {
+  const card = draftCard(id);
+  const out = card?.querySelector("[data-draft-out]");
+  const button = card?.querySelector("[data-draft-open]");
+  if (!button) return;
+  if (!draftCache.has(id)) {
+    const res = await newsApi(`write/${encodeURIComponent(id)}`);
+    if (!out.isConnected) return;
+    if (!res.data?.result) { out.innerHTML = loadFailed(res, "متن"); return; }
+    draftCache.set(id, res.data);
+  }
+  const d = draftCache.get(id);
+  const r = d.result;
+  const checks = draftChecks(r);
+  button.textContent = "بستن";
+  button.setAttribute("aria-expanded", "true");
+  out.innerHTML = `<div class="draft">
+    ${checks.length ? `<div class="draft-checks" role="note"><b>پیش از انتشار بررسی کنید</b><ul>${checks.map((c) => `<li dir="auto">${esc(c)}</li>`).join("")}</ul></div>` : ""}
+    <fieldset><legend class="sub">تیتر را انتخاب کنید</legend>${r.titles.map((t, n) => `<label class="row"><input type="radio" name="t-${esc(id)}" value="${n}" ${n === titleIndex(id) ? "checked" : ""}/> <span>${esc(t)}</span></label>`).join("")}</fieldset>
+    <div class="draft-body"><p><strong>${esc(r.lead)}</strong></p>${draftBlocks(r.body).map((b) => (b.h ? `<h4>${esc(b.text)}</h4>` : `<p>${esc(b.text)}</p>`)).join("")}</div>
+    ${r.meta ? `<div class="sub">توضیح متا</div><p>${esc(r.meta)}</p>` : ""}
+    ${r.tags?.length ? `<div class="sub">برچسب‌ها</div><p>${esc(r.tags.join("، "))}</p>` : ""}
+    <div class="sub">از روی این منابع نوشته شد</div><ul class="list">${(r.sources ?? []).map((s) => `<li><a href="${safeUrl(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></li>`).join("")}</ul>
+    <div class="actions">${state.wordpress && !window.newsWordPress ? `<a class="btn small" href="${safeUrl(`${state.wordpress}&draft=${encodeURIComponent(id)}`)}" target="_blank" rel="noopener">پیش‌نویس در وردپرس</a>` : ""}
+      <button class="btn ${window.newsWordPress || state.wordpress ? "ghost " : ""}small" type="button" data-draft-copy title="تیتر، لید و متن با میان‌تیترها؛ در ویرایشگر سایت بچسبانید">کپی متن</button>
+      <button class="btn ghost small" type="button" data-draft-word title="متن، توضیح متا، برچسب‌ها و منابع در یک فایل">فایل Word</button></div>
+    ${window.newsWordPress || state.wordpress ? "" : `<p class="muted">سایتتان وردپرسی است؟ با افزونه وردپرس «جت‌سئو نیوز» همین متن با یک کلیک پیش‌نویس می‌شود.</p>`}
+  </div>`;
+}
+main.addEventListener("change", (e) => {
+  const card = e.target.closest?.("[data-draft]");
+  if (!card || e.target.type !== "radio") return;
+  draftTitle.set(card.dataset.draft, +e.target.value);
+  // the draft already made follows the choice, while its headline is still one of these (the plugin's draft.php)
+  if (window.newsWordPress && wpPosts[card.dataset.draft]) toWordPress(card.dataset.draft).then((url) => url && toast("تیتر پیش‌نویس عوض شد."));
+});
+main.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-draft] button");
+  if (!b) return;
+  const card = b.closest("[data-draft]");
+  const id = card.dataset.draft;
+  if ("draftWp" in b.dataset) return wpClick(id);
+  if ("draftOpen" in b.dataset) {
+    const closing = b.getAttribute("aria-expanded") === "true";
+    for (const o of main.querySelectorAll("[data-draft-open][aria-expanded=true]")) {
+      o.textContent = "دیدن متن";
+      o.setAttribute("aria-expanded", "false");
+      o.closest("[data-draft]").querySelector("[data-draft-out]").innerHTML = "";
+    }
+    openDraft = closing ? null : id;
+    if (openDraft) await drawDraft(id);
+    return;
+  }
+  const d = draftCache.get(id);
+  if (!d) return;
+  const title = chosenTitle(d);
+  if ("draftCopy" in b.dataset) {
+    // both forms: an editor that takes formatting gets the headings, a plain box gets the text
+    const blob = (type, text) => new Blob([text], { type });
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/html": blob("text/html", draftHtml(d.result, title)), "text/plain": blob("text/plain", draftText(d.result, title)) })]);
+      toast("متن کپی شد؛ در ویرایشگر سایت خودتان بچسبانید.");
+    } catch (error) {
+      toast("کپی نشد؛ فایل Word را بگیرید.");
+    }
+  }
+  if ("draftWord" in b.dataset) {
+    // ponytail: HTML in a .doc, which Word and LibreOffice open as a document; a real .docx needs a zip writer
+    saveFile(new Blob([`\ufeff<html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>${esc(title)}</title></head><body dir="rtl" style="font-family:Tahoma">${draftHtml(d.result, title, true)}</body></html>`], { type: "application/msword" }), title, "doc");
+  }
+});
 
 // the card's copy carries the answers of «مردم چه می‌پرسند؟» too: in their place in a story's prompt, at the end of a
 // trend's brief
 function addAngles(card, angles) {
   const copy = card.querySelector("button[data-copy]");
   if (!copy || !angles.length) return;
+  // for JetSEO's own writing of the story (data-write-start)
+  card.angles = angles;
   const list = angles.map((s) => `- ${s}`).join("\n");
   copy.dataset.copy = copy.dataset.copy.includes(NO_ANGLES) ? copy.dataset.copy.replace(NO_ANGLES, () => list) : `${copy.dataset.copy}\nمردم این‌ها را هم جستجو می‌کنند:\n${list}`;
 }
@@ -2198,9 +2455,12 @@ main.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-copy], button[data-format]");
   if (!b) return;
   const card = b.closest(".card");
+  if ("write" in b.dataset) return writeBox(card, b);
   const label = (b.dataset.label ??= b.textContent);
-  // another output is made of the card's prompt as it is now (the angles may have joined it since it was drawn)
-  const text = b.dataset.format ? promptAs(card.querySelector("button[data-copy]").dataset.copy, b.dataset.format) : b.dataset.copy;
+  // the box of «نوشتن با هوش مصنوعی» (an empty data-format) and another output are made of the card's prompt as it is now
+  // (the angles may have joined it since it was drawn)
+  const prompt = b.dataset.copy ?? card.querySelector("button[data-copy]").dataset.copy;
+  const text = b.dataset.format ? promptAs(prompt, b.dataset.format) : prompt;
   try {
     await navigator.clipboard.writeText(text);
     b.textContent = "کپی شد";
@@ -2280,6 +2540,12 @@ main.addEventListener("click", async (e) => {
 // «چه چیزی تازه است»: once after an update, what the new version added, until «فهمیدم». Shown to someone who used an
 // earlier version (the background has run before: newsSeen), not on a first install.
 const WHATS_NEW = {
+  "1.1.0": [
+    "«نوشتن با هوش مصنوعی» حالا خودش می‌نویسد: جت‌سئو متن منابع خبر را می‌خواند و تیتر، لید و متن تازه می‌دهد، از اعتبار حساب صاحب اشتراک و با گفتن هزینه پیش از شروع. عددها و نقل‌قول‌هایی که در منابع نیست علامت می‌خورد. کپی متن آماده برای ChatGPT هم همان‌جا هست.",
+    "«نوشته‌های من»: همه خبرهایی که برای شما نوشته شده، با کپی قالب‌دار و فایل Word. اگر افزونه وردپرس «جت‌سئو نیوز» را وصل کرده باشید، «پیش‌نویس در وردپرس».",
+    "«کلیدواژه‌های من» بالای «سوژه‌های داغ»: خبرهای همه کلیدواژه‌ها یا هر کدام جداگانه.",
+    "وقتی یک موضوع، مثلاً «ورزشی»، روشن است فقط خبرهای همان موضوع می‌آید؛ خبر کلیدواژه‌های شما از موضوع‌های دیگر قاطی آن نمی‌شود.",
+  ],
   "1.0.1": [
     "«برنامه نوشتن امروز» اول داشبورد: از همه فهرست‌ها می‌گوید الان چه بنویسید، چرا، و چه نوع مطلبی (خبر فوری، توضیحی، ویدئو یا آماده‌سازی برای مناسبت). با «نوشتم» علامت بزنید؛ وقتی مطلب در سایت شما آمد، می‌گوید زودتر از رقبا بوده یا نه.",
     "«خلاصه صبح»: هر روز ساعتی که در تنظیمات انتخاب می‌کنید (پیش‌فرض ۸ صبح)، یک اعلان با سه ردیف اول برنامه و مناسبت فردا.",
@@ -2381,12 +2647,12 @@ async function showSettings() {
       ${wordsField("muted", "سایت‌هایی که نمی‌خواهم ببینم", "خبرهای این سایت‌ها در فهرست‌های شما نمی‌آید. از روی هر خبر هم می‌شود: «جزئیات»، سپس «نشان نده».", "example.ir", true)}
       ${offeredTopics().length > 1 ? `<fieldset class="topics-pick"><legend>موضوع‌های من (میز شما در تحریریه؛ هیچ = همه${state.teamTopics?.length ? " موضوع‌های تیم" : ""})</legend>
         ${offeredTopics().map((t) => `<label class="row"><input type="checkbox" name="topic" value="${esc(t.key)}" ${prefs.topics.includes(t.key) ? "checked" : ""}/> ${esc(t.name)}</label>`).join("")}
-        <p class="muted" style="margin:0">سوژه‌ای با کلیدواژه تحت نظر، از هر موضوعی باشد، نمایش داده می‌شود و هشدار می‌دهد.</p></fieldset>` : ""}
+        <p class="muted" style="margin:0">فهرست‌ها فقط همین موضوع‌ها را نشان می‌دهند. سوژه‌ای با کلیدواژه تحت نظر، از هر موضوعی باشد، در «سوژه‌های داغ ← کلیدواژه‌های من» و داشبورد می‌آید و هشدار می‌دهد.</p></fieldset>` : ""}
     </section>
     <section class="card">
       <h3>فهرست‌ها</h3>
       <p class="muted" style="margin:0">فهرست‌هایی که به کارتان نمی‌آید را بردارید تا بالای صفحه خلوت شود. داشبورد همیشه هست.</p>
-      <div class="picks">${Object.keys(TAB_NAMES).filter((t) => t !== "dash" && (state?.access || FREE_TABS.includes(t)) && (t !== "global" || "foreignNews" in (state ?? {})))
+      <div class="picks">${Object.keys(TAB_NAMES).filter((t) => t !== "dash" && (t === "writes" ? hasWrites() : (state?.access || FREE_TABS.includes(t)) && (t !== "global" || "foreignNews" in (state ?? {}))))
         .map((t) => `<label class="row"><input type="checkbox" name="showtab" value="${t}" ${prefs.hiddenTabs.includes(t) ? "" : "checked"}/> ${TAB_NAMES[t]}</label>`).join("")}</div>
     </section>
     <section class="card">
@@ -2407,8 +2673,8 @@ async function showSettings() {
       <label class="row">خلاصه صبح، ساعت
         <select id="briefHour" aria-label="ساعت خلاصه صبح"><option value="">خاموش</option>${hourOptions(prefs.briefHour)}</select></label>
       <p class="muted" style="margin:0">هر روز یک اعلان با سه ردیف اول «برنامه نوشتن امروز» و مناسبت فردا. اگر رایانه آن ساعت خاموش باشد، تا چهار ساعت بعد می‌آید.</p>
-      <p class="muted" style="margin:0">در ساعت سکوت (به ساعت همین رایانه) اعلانی نمی‌آید و آنچه در آن فاصله آمده بعداً هم اعلان نمی‌شود؛ عدد روی آیکون و فهرست‌ها سر جایشان‌اند. اعلانِ یک سوژه دکمه «من می‌نویسم» دارد.</p>
-      <p class="muted" style="margin:0">هر ۵ دقیقه بررسی می‌شود، تا وقتی کروم باز است.</p>
+      <p class="muted" style="margin:0">در ساعت سکوت (به ساعت همین رایانه) اعلانی نمی‌آید و آنچه در آن فاصله آمده بعداً هم اعلان نمی‌شود؛ عدد روی آیکون و فهرست‌ها سر جایشان‌اند.<span class="chrome-only"> اعلانِ یک سوژه دکمه «من می‌نویسم» دارد.</span></p>
+      <p class="muted" style="margin:0">هر ۵ دقیقه بررسی می‌شود، تا وقتی <span class="chrome-only">کروم</span><span class="host-only">یکی از صفحه‌های پیشخوان وردپرس</span> باز است.</p>
     </section>
     <section class="card">
       <h3>راهنمای دکمه‌ها</h3>
@@ -2416,7 +2682,7 @@ async function showSettings() {
         <li><b>برچسب‌های رنگی</b> (مثل <span class="badge new" title="سایت‌هایی که تازه به این سوژه پیوسته‌اند؛ یعنی دارد داغ می‌شود">۳ منبع تازه</span>): روی هرکدام بزنید تا همان‌جا بگوید یعنی چه.</li>
         <li><b>من می‌نویسم</b> به تیم می‌گوید این سوژه با شماست تا دو نفر یک خبر را ننویسند؛ <b>منصرف شدم</b> آن را آزاد می‌کند.</li>
         <li><b>مردم چه می‌پرسند؟</b> چیزهایی که مخاطب همراه این سوژه در گوگل جستجو می‌کند؛ ایده تیتر و میان‌تیتر.</li>
-        <li><b>نوشتن با هوش مصنوعی</b> متنی آماده کپی می‌کند که در ChatGPT یا هر دستیار دیگری می‌چسبانید؛ دستیار خبرها را می‌خواند و سه تیتر، لید و متن مطلب می‌نویسد. متن با سوژه جور می‌شود: روی سوژه‌ای که «در سایت شما» هست می‌گوید چه چیزی به مطلبتان اضافه یا اصلاح شود (نشانی یا متن مطلب خودتان را در جای مشخص‌شده بگذارید)؛ در «رقبا زده‌اند، ما نه» زاویه‌ای می‌خواهد که رقبا نگفته‌اند؛ و در «رسانه‌های خارجی» از خبرهای انگلیسی مطلب فارسی. اگر اول «مردم چه می‌پرسند؟» را بزنید، آن پرسش‌ها هم در متن می‌آیند.</li>
+        <li><b>نوشتن با هوش مصنوعی</b> دو راه دارد. «جت‌سئو بنویسد»: جت‌سئو متن منابع را می‌خواند و خبر را می‌نویسد (با اعتبار حساب صاحب اشتراک)؛ نتیجه در «نوشته‌های من» است. «کپی متن آماده»: متنی کپی می‌شود که در ChatGPT یا هر دستیار دیگری می‌چسبانید؛ دستیار خبرها را می‌خواند و سه تیتر، لید و متن مطلب می‌نویسد. متن با سوژه جور می‌شود: روی سوژه‌ای که «در سایت شما» هست می‌گوید چه چیزی به مطلبتان اضافه یا اصلاح شود (نشانی یا متن مطلب خودتان را در جای مشخص‌شده بگذارید)؛ در «رقبا زده‌اند، ما نه» زاویه‌ای می‌خواهد که رقبا نگفته‌اند؛ و در «رسانه‌های خارجی» از خبرهای انگلیسی مطلب فارسی. اگر اول «مردم چه می‌پرسند؟» را بزنید، آن پرسش‌ها هم در متن می‌آیند.</li>
         <li>بعد از کپی (جز روی سوژه‌ای که «در سایت شما» هست)، زیر کارت سه خروجی دیگر برای همان سوژه می‌آید: <b>پست تلگرام</b>، <b>گوگل دیسکاور</b> (تیتر و توضیح) و <b>پرسش و پاسخ</b>.</li>
         <li><b>جزئیات</b> زیر هر سوژه: تیتر همه منابع، «دنبال کن» برای یک کلمه از آن خبر، و «نشان نده» برای سایتی که نمی‌خواهید ببینید.</li>
         <li><b>ذخیره در اکسل</b> (بالای صفحه) فهرستی را که می‌بینید به صورت فایل ذخیره می‌کند.</li>
@@ -2424,8 +2690,9 @@ async function showSettings() {
     </section>
     <section class="card">
       <h3>میانبرها</h3>
-      <p class="muted" style="margin:0">باز کردن جت‌سئو نیوز: <kbd id="shortcut">Alt+Shift+N</kbd> (<a href="#" id="shortcuts">تغییر</a>).
-        روی صفحه یا لینکِ خبرهای سایت خودتان راست‌کلیک کنید: «بررسی سئوی این خبر».</p>
+      <p class="muted" style="margin:0">باز کردن جت‌سئو نیوز: <kbd id="shortcut">Alt+Shift+N</kbd><span class="chrome-only"> (<a href="#" id="shortcuts">تغییر</a>).
+        روی صفحه یا لینکِ خبرهای سایت خودتان راست‌کلیک کنید: «بررسی سئوی این خبر».</span><span class="host-only"> در هر صفحه پیشخوان.
+        «بررسی سئوی خبر» زیر هر نوشته منتشرشده در «همه نوشته‌ها» هم هست، و در نوار بالای خود خبر در سایت.</span></p>
       <p class="muted" style="margin:0">در فهرست سوژه‌ها: <kbd>J</kbd> سوژه بعدی، <kbd>K</kbd> سوژه قبلی، <kbd>Enter</kbd> باز کردن خبر، <kbd>W</kbd> «من می‌نویسم» یا «منصرف شدم»، <kbd>/</kbd> جستجو در تیترها. با صفحه‌کلید فارسی هم همان کلیدها کار می‌کنند.</p>
     </section>
     <section class="card">
@@ -2538,8 +2805,9 @@ function refresh() {
   if (document.activeElement?.matches("input, textarea, select")) return;
   // nor while the answers of «مردم چه می‌پرسند؟» are open on a card: the redraw would take them away. The other outputs
   // of a prompt (.formats) do not hold it back: copying a prompt is what a card is for, and the list would stop
-  // refreshing after the first one; they come back with the next copy.
-  if (main.querySelector(".angles:not(:empty), .roles")) return;
+  // refreshing after the first one; they come back with the next copy. The open box of «نوشتن با هوش مصنوعی» holds it too:
+  // it says what a run costs, and must not go from under the click that starts one.
+  if (main.querySelector(".angles:not(:empty), .roles, .write-box")) return;
   show(tab);
 }
 // looked at every minute: a list a click drew again just before a 3-minute tick would otherwise wait for the next one

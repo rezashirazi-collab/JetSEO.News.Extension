@@ -25,7 +25,7 @@ $edgeArgs = @("--headless=new", "--disable-gpu", "--hide-scrollbars", "--user-da
 
 if ($Check) {
     $failed = 0
-    foreach ($shot in "dash", "topics", "gap", "telegram", "media", "global", "trends", "social", "keywords", "wiki", "days", "mine", "settings") {
+    foreach ($shot in "dash", "topics", "gap", "telegram", "media", "global", "trends", "social", "keywords", "wiki", "days", "mine", "writes", "settings") {
         # --dump-dom prints the page as drawn once the virtual time is spent (Edge's stdout reaches only a redirected file).
         # The last list's file goes first: an Edge that wrote nothing must not pass on the page before it.
         Remove-Item "$work\dom.html" -ErrorAction SilentlyContinue

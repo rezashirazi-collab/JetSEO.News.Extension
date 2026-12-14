@@ -77,11 +77,26 @@
     "ثبت نام یارانه": 8100, "یارانه نان": 5400, "تفاوت یارانه نقدی و معیشتی": 2900, "معنی دهک بندی یارانه": 1900, "کدام دهک ها یارانه میگیرند": 16500,
     "یارانه چند دهک حذف میشود": null, "ماجرای حذف یارانه سه دهک": 4400,
   };
+  const DRAFT = {
+    id: "d1", storyId: 1, kind: "new", story: "پیش‌بینی بارش نخستین برف پاییزی در تهران و ۱۲ استان", at: at(12), credits: 21, message: null, status: "done",
+    result: {
+      titles: ["نخستین برف پاییزی در راه تهران و ۱۲ استان", "برف کی به تهران می‌رسد؟", "هشدار برف در ۱۲ استان؛ چه کنیم؟"],
+      lead: "سازمان هواشناسی از آغاز بارش نخستین برف پاییزی در تهران و ۱۲ استان دیگر از فردا خبر داد.",
+      body: "## زمان بارش\n\nبارش از بامداد فردا در ارتفاعات آغاز می‌شود و تا پایان هفته ادامه دارد. به گزارش خبرگزاری الف، بیشترین بارش در نیمه شمالی است.\n\n## توصیه به رانندگان\n\nپلیس راه از رانندگان خواسته است زنجیر چرخ همراه داشته باشند.",
+      meta: "نخستین برف پاییزی از فردا در تهران و ۱۲ استان می‌بارد؛ زمان بارش و توصیه‌های پلیس راه.", tags: ["برف", "هواشناسی", "تهران"],
+      notes: ["دو منبع درباره ساعت شروع بارش اختلاف دارند."], sources: [{ name: SRC.a[0], url: `https://${SRC.a[1]}/news/1` }, { name: SRC.b[0], url: `https://${SRC.b[1]}/news/1` }],
+      warnings: { numbers: ["35"], quotes: [], names: [], similar: 4 }, words: 520,
+    },
+  };
   const DATA = {
-    state: { user: { name: "سردبیر نمونه" }, access: { role: "owner", daysLeft: 24, trial: false, ownerName: "سردبیر نمونه" }, panelUrl: "https://www.jetseo.ir/panel/NewsModule",
+    writes: { now: NOW, drafts: [DRAFT, { ...DRAFT, id: "d0", status: "failed", credits: 0, at: at(400), story: "برنامه هفته دوازدهم لیگ برتر فوتبال اعلام شد", message: "فقط متن یکی از منابع خوانده شد. اعتباری کم نشد.", result: null }] },
+    state: { user: { name: "سردبیر نمونه" }, access: { role: "owner", daysLeft: 24, trial: false, ownerName: "سردبیر نمونه" }, panelUrl: "https://www.jetseo.ir/panel/NewsModule", writing: { maxCredits: 32, left: null }, wordpress: null,
       sites: [{ id: 1, domain: "yournews.example", hasFeed: true, competitors: 6 }], teamTopics: [], foreignNews: true, foreignCategories: ["general", "economy", "tech", "science"],
       topics: [{ key: "politics", name: "سیاسی" }, { key: "economy", name: "اقتصادی" }, { key: "society", name: "اجتماعی" }, { key: "sport", name: "ورزشی" }, { key: "tech", name: "علم و فناوری" }, { key: "culture", name: "فرهنگی" }] },
     topics: { now: NOW, updatedAt: at(2), risingMinutes: 60, teamHidden: 2, stories },
+    // POST watched: the stories of the followed words (newsPrefs.watch below, and the team's), also of one site alone
+    watched: { now: NOW, stories: [stories[1], stories[2], stories[5],
+      story(13, "سود سهام عدالت دو دهک دیگر واریز شد", "economy", "j", 52, { watch: true, watchWord: "سهام عدالت" })].map((s) => ({ ...s, watch: true })) },
     gap: { now: NOW, updatedAt: at(2), risingMinutes: 60, minCompetitors: 2, competitors: 6, site: "yournews.example", stories: gapStories },
     telegram: { now: NOW, updatedAt: at(2), minChannels: 2, stories: tgOnly, posts: [] },
     mine: { now: NOW, items: mine },
@@ -157,6 +172,16 @@
       return json([q, Object.keys(KW).filter((p) => extra.every((w) => ` ${p} `.includes(` ${w} `))).slice(0, 9)]);
     }
     const name = u.pathname.split("/").pop();
+    // «نوشتن با هوش مصنوعی»: a run that is written by the second question
+    if (name === "write") {
+      DATA.writes.drafts.unshift({ ...DRAFT, id: "d2", status: "reading", story: "سوژه تازه", at: NOW, result: undefined });
+      return new Response(JSON.stringify({ id: "d2" }), { status: 202, headers: { "Content-Type": "application/json" } });
+    }
+    if (u.pathname.includes("/write/")) {
+      const d = DATA.writes.drafts.find((x) => x.id === name);
+      if (d.status !== "done") d.status = d.status === "reading" ? "writing" : "done";
+      return json(d.status === "done" ? { ...d, result: DRAFT.result } : d);
+    }
     if (name === "keywords") return json({ keywords: JSON.parse(options.body).filter((k) => KW[k] != null).map((keyword) => ({ keyword, volume: KW[keyword], informational: false })) });
     // days?offset=n: a day of its own for each n (the dashboard's tomorrow, the week ahead)
     if (name === "days") return json(DAYS[+(u.searchParams.get("offset") ?? 0)] ?? DAYS[0]);
@@ -181,7 +206,7 @@
         })(),
         newsTopicSeen: stories.filter((s) => s.id !== 5 && s.id !== 10).map((s) => String(s.id)) }),
       // a role already chosen: an empty area is a first run, and the dashboard shot would be the «نقش من» question
-      sync: area({ newsPrefs: { role: "chief" } }),
+      sync: area({ newsPrefs: { role: "chief", watch: ["سهام عدالت", "قیمت طلا", "لیگ برتر"] } }),
       session: area(shot === "dash" ? {} : { newsGo: { tab: shot } }),
     },
     runtime: { getManifest: () => ({ version: VERSION }), sendMessage: async () => {}, onMessage: { addListener() {} }, getContexts: async () => [], lastError: null },
