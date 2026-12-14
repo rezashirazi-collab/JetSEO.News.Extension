@@ -89,7 +89,7 @@
     },
   };
   const DATA = {
-    writes: { now: NOW, drafts: [DRAFT, { ...DRAFT, id: "d0", status: "failed", credits: 0, at: at(400), story: "برنامه هفته دوازدهم لیگ برتر فوتبال اعلام شد", message: "فقط متن یکی از منابع خوانده شد. اعتباری کم نشد.", result: null }] },
+    writes: { now: NOW, drafts: [DRAFT, { ...DRAFT, id: "d0", status: "failed", credits: 0, at: at(400), story: "برنامه هفته دوازدهم لیگ برتر فوتبال اعلام شد", message: "متن هیچ‌کدام از منابع این خبر خوانده نشد. اعتباری کم نشد.", result: null }] },
     state: { user: { name: "سردبیر نمونه" }, access: { role: "owner", daysLeft: 24, trial: false, ownerName: "سردبیر نمونه" }, panelUrl: "https://www.jetseo.ir/panel/NewsModule", writing: { maxCredits: 32, left: null }, wordpress: null,
       sites: [{ id: 1, domain: "yournews.example", hasFeed: true, competitors: 6 }], teamTopics: [], foreignNews: true, foreignCategories: ["general", "economy", "tech", "science"],
       topics: [{ key: "politics", name: "سیاسی" }, { key: "economy", name: "اقتصادی" }, { key: "society", name: "اجتماعی" }, { key: "sport", name: "ورزشی" }, { key: "tech", name: "علم و فناوری" }, { key: "culture", name: "فرهنگی" }] },

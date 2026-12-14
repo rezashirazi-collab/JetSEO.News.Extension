@@ -2241,9 +2241,10 @@ async function showMedia(id) {
     (made.length ? made.map((s) => storyCard(s, now, { meta: badges(s.media), body: rows(s.media) })).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت مطلب چندرسانه‌ای پیدا نشد.")}</div>`);
 }
 
-// JetSEO writes a story itself (api/News/write) when the server can (state.writing) and at least two sites told it: one
-// alone would be a copy of it. Not «update»: the team's own article is not among the sources.
-const canWrite = (s, kind) => !!state?.writing && kind !== "update" && s.id != null && s.sources >= 2;
+// JetSEO writes a story itself (api/News/write) when the server can (state.writing) and a site told it: one
+// readable source is enough, under stricter rules, and the text then says it has to be confirmed. Not «update»: the team's
+// own article is not among the sources.
+const canWrite = (s, kind) => !!state?.writing && kind !== "update" && s.id != null && s.sources >= 1;
 const promptButton = (s, kind) =>
   `<button class="btn ghost small" type="button" data-copy="${esc(storyPrompt(s, kind))}" data-prompt${kind === "update" ? "" : " data-formats"}${
     canWrite(s, kind) ? ` data-write="${esc(s.id)}" data-kind="${kind}" title="جت‌سئو متن خبر را می‌نویسد، یا متن آماده را برای هوش مصنوعی خودتان کپی می‌کنید"`
@@ -2259,6 +2260,7 @@ function writeBox(card, b) {
   const short = left != null && left < maxCredits;
   card.querySelector(".angles").insertAdjacentHTML("beforebegin", `<div class="write-box">
     <p>جت‌سئو متن منابع این خبر را می‌خواند و تیتر، لید و متن تازه می‌نویسد. <b>حداکثر ${fa(maxCredits)} اعتبار</b> از ${payer} کم می‌شود، به اندازه کلمه‌هایی که نوشته شود؛ اگر نوشته نشد، چیزی کم نمی‌شود.</p>
+    <p class="muted host-only">اگر در «تنظیمات» لحن برند سایت را ساخته باشید، متن با همان لحن نوشته می‌شود.</p>
     ${left == null ? "" : `<p class="muted">از سقف این ماه شما ${fa(left)} اعتبار مانده است${short ? "؛ برای یک خبر کافی نیست. صاحب اشتراک می‌تواند سقف را در پنل بیشتر کند" : ""}.</p>`}
     <div class="actions"><button class="btn small" type="button" data-write-start data-story="${b.dataset.write}" data-kind="${b.dataset.kind}" ${short ? "disabled" : ""}>جت‌سئو بنویسد</button>
       <button class="btn ghost small" type="button" data-format="" data-prompt data-formats title="${PROMPT_KINDS[b.dataset.kind].hint}">کپی متن آماده برای ChatGPT</button></div></div>`);
@@ -2271,7 +2273,7 @@ main.addEventListener("click", async (e) => {
   const res = await newsApi("write", "POST", { storyId: +b.dataset.story, kind: b.dataset.kind, angles: card.angles ?? [] });
   if (res.status === 401 || res.status === 403) return start();
   if (res.status === 202 || (res.status === 409 && res.data?.id)) {
-    if (res.status === 409) toast("نوشته قبلی شما هنوز تمام نشده است؛ بعد از آن دوباره بزنید.");
+    if (res.status === 409) toast("نوشته قبلی شما (خبر یا لحن برند) هنوز تمام نشده است؛ بعد از آن دوباره بزنید.");
     openDraft = res.data.id;
     return show("writes");
   }
@@ -2540,6 +2542,10 @@ main.addEventListener("click", async (e) => {
 // «چه چیزی تازه است»: once after an update, what the new version added, until «فهمیدم». Shown to someone who used an
 // earlier version (the background has run before: newsSeen), not on a first install.
 const WHATS_NEW = {
+  "1.2.0": [
+    "«لحن برند سایت» در «تنظیمات» افزونه وردپرس: جت‌سئو نوشته‌های منتشرشده سایت شما را می‌خواند و راهنمای لحن آن را می‌نویسد. ویرایشش کنید یا فایلش را بگیرید؛ خبرهای تازه با همین لحن نوشته می‌شوند.",
+    "خبری که فقط متن یک منبعش خوانده شود هم نوشته می‌شود: با ساختار تازه و نام رسانه، و با یادآوری اینکه پیش از انتشار با منبع دیگری تأییدش کنید.",
+  ],
   "1.1.0": [
     "«نوشتن با هوش مصنوعی» حالا خودش می‌نویسد: جت‌سئو متن منابع خبر را می‌خواند و تیتر، لید و متن تازه می‌دهد، از اعتبار حساب صاحب اشتراک و با گفتن هزینه پیش از شروع. عددها و نقل‌قول‌هایی که در منابع نیست علامت می‌خورد. کپی متن آماده برای ChatGPT هم همان‌جا هست.",
     "«نوشته‌های من»: همه خبرهایی که برای شما نوشته شده، با کپی قالب‌دار و فایل Word. اگر افزونه وردپرس «جت‌سئو نیوز» را وصل کرده باشید، «پیش‌نویس در وردپرس».",
@@ -2618,6 +2624,77 @@ async function showWhatsNew() {
   document.getElementById("whatsnew-ok").onclick = () => { box.hidden = true; seen(); };
 }
 
+// «لحن برند سایت» in the WordPress plugin's settings (its includes/voice.php): a Markdown guide to the site's own style, one
+// for the site, which the plugin sends with every story to write. JetSEO makes it from the site's posts, on the owner's
+// credits, and an editor may change it or write it by hand; the others read it.
+async function showVoice(card) {
+  if (!window.newsWordPress?.voice || !state?.writing) return;
+  let v = await window.newsWordPress.voice();
+  if (!card.isConnected || v.text == null) return;
+  card.innerHTML = `<h3>لحن برند سایت</h3>
+    <p class="muted" style="margin:0">جت‌سئو آخرین نوشته‌های منتشرشده همین سایت را می‌خواند و راهنمای لحن آن را می‌نویسد: خطاب به خواننده، تیتر، لید، واژه‌ها و نکات برند. «جت‌سئو بنویسد» خبرهای تازه را با همین راهنما می‌نویسد. برای همه کاربران این سایت یکی است.</p>
+    <textarea id="voice-text" dir="auto" rows="10" maxlength="6000" aria-label="راهنمای لحن برند" placeholder="هنوز راهنمایی نیست. آن را از نوشته‌های سایت بسازید یا خودتان بنویسید."></textarea>
+    <p class="muted" id="voice-note" role="status" style="margin:0"></p>
+    <div class="actions"><button class="btn small" type="button" id="voice-build"></button>
+      <button class="btn ghost small" type="button" id="voice-file">فایل md</button></div>`;
+  card.hidden = false;
+  const [text, note, build, file] = ["text", "note", "build", "file"].map((id) => document.getElementById(`voice-${id}`));
+  const { maxCredits, left } = state.writing;
+  const short = left != null && left < maxCredits;
+  // what a run costs stays in sight beside why the last one failed
+  const hint = () => {
+    if (v.running) return "جت‌سئو نوشته‌های سایت را می‌خواند؛ یکی دو دقیقه طول می‌کشد و می‌توانید این صفحه را ببندید.";
+    if (!v.can) return "لحن برند را دبیر یا مدیر سایت تغییر می‌دهد.";
+    const cost = `هر ساختن حداکثر ${fa(maxCredits)} اعتبار از حساب صاحب اشتراک کم می‌کند${short ? `، و از سقف این ماه شما ${fa(left)} اعتبار مانده است` : ""}.`;
+    return [v.error, cost, "تغییر خودتان رایگان است و همان لحظه ذخیره می‌شود؛ متن خالی یعنی لحن خبری معمولی."].filter(Boolean).join(" ");
+  };
+  const draw = () => {
+    text.value = v.text;
+    text.readOnly = !v.can || v.running;
+    build.hidden = !v.can;
+    build.disabled = v.running || short;
+    build.textContent = v.running ? "در حال ساختن…" : v.text ? "ساختن دوباره از نوشته‌ها" : "ساختن از نوشته‌های سایت";
+    delete build.dataset.sure;
+    file.hidden = !v.text;
+    note.textContent = hint();
+  };
+  // false when the plugin did not answer with the voice: said, and what is on the page stays
+  const ask = async (op, value) => {
+    const answer = await window.newsWordPress.voice(op, value);
+    if (answer.text == null) { toast(answer.message || "پاسخی نیامد؛ دوباره امتحان کنید."); return false; }
+    v = answer;
+    return true;
+  };
+  const follow = async () => {
+    while (v.running && card.isConnected) {
+      await new Promise((r) => setTimeout(r, 5000));
+      if (!card.isConnected) return;
+      const answer = await window.newsWordPress.voice();
+      if (answer.text != null) v = answer;
+    }
+    draw();
+  };
+  // a click on a button comes right after the change of the text it left: one after the other
+  let saving = Promise.resolve();
+  text.onchange = () => { saving = ask("save", text.value).then((ok) => { if (ok) { draw(); toast("ذخیره شد."); } }); };
+  build.onclick = async () => {
+    await saving;
+    // a guide edited by hand is not replaced by one click
+    if (v.text && !build.dataset.sure) {
+      build.dataset.sure = "1";
+      build.textContent = "متن فعلی عوض می‌شود؛ بساز";
+      return;
+    }
+    build.disabled = true;
+    await ask("build");
+    draw();
+    if (v.running) follow();
+  };
+  file.onclick = async () => { await saving; saveFile(new Blob([v.text], { type: "text/markdown" }), "لحن برند", "md"); };
+  draw();
+  if (v.running) follow();
+}
+
 // the hours of «ساعت سکوت»
 const hourOptions = (current) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === current ? "selected" : ""}>${fa(h)}</option>`).join("");
 
@@ -2637,6 +2714,7 @@ async function showSettings() {
       <p class="muted" style="margin:0">نقش فقط تعیین می‌کند کدام فهرست‌ها را ببینید؛ با عوض کردنش فهرست‌های پایین هم عوض می‌شوند. «همه امکانات» چیزی را برنمی‌دارد.</p>
       <div class="role-list">${roleButtons(prefs.role)}</div>
     </section>` : ""}
+    <section class="card" id="voice" hidden></section>
     <section class="card">
       <h3>کلمه‌ها و منابع من</h3>
       <p class="muted" style="margin:0">فقط برای خودتان. فیلترهای تیم (برای همه اعضا) در پنل جت‌سئو هستند${owner ? `: <a href="${safeUrl((state?.panelUrl ?? "") + "?tab=filters")}" target="_blank" rel="noopener">فیلترهای تیم</a>` : ""}.</p>
@@ -2699,6 +2777,7 @@ async function showSettings() {
       <h3>حساب</h3>
       <p style="margin:0">${esc(state?.user?.name)} · <a href="#" id="signout">خروج از حساب</a></p>
     </section>`;
+  showVoice(document.getElementById("voice"));
   document.getElementById("signout").onclick = async (e) => {
     e.preventDefault();
     await newsSignOut();
