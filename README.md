@@ -39,7 +39,7 @@ While Chrome is open, the extension checks every 5 minutes and notifies new cove
 
 Also:
 - Hot stories not on the list the last time it was in sight are marked «جدید»; a search box filters the headlines.
-- Every story has a topic badge (سیاسی، ورزشی، …, decided on the server from the feeds' sections and the headline). Chips over the hot stories, or «موضوع‌های من» in «تنظیمات», keep only your own desk's topics, out of the team's «حوزه خبری» set in the panel; a story with a watched keyword stays whatever its topic.
+- Every story has a topic badge (سیاسی، ورزشی، …, decided on the server from the feeds' sections and the headline). Chips over the hot stories, or «موضوع‌های من» in «تنظیمات», keep only your own desk's topics, out of the team's «حوزه خبری» set in the panel. The chips hold for every story on the lists, one with a watched keyword too (from 1.1; before, it stayed whatever its topic): those have «کلیدواژه‌های من» over «سوژه‌های داغ», their stories of every topic and from one site up, all together or one word at a time (`watched`, which takes the member's own words along: only the browser knows them). The alerts and the dashboard's «الان باید دید» still count a watched story whatever its topic.
 - «مردم چه می‌پرسند؟» on a story asks Google's autocomplete what readers search with it, and adds that to its «نوشتن با هوش مصنوعی».
 - «رد شد» on a coverage gap hides that story from the list and the alerts, for the whole team.
 - «من می‌نویسم» on a story tells the team you are writing it: every member sees «می‌نویسد: نام» on it; «منصرف شدم» frees it.
@@ -51,6 +51,12 @@ Also:
 - A list that did not load for want of a connection says so, and is read again when the browser is back online.
 
 The hot stories, the coverage gap, Telegram and the alerts come with the «جت‌سئو نیوز» module, bought in the JetSEO panel (`/panel/NewsModule`). There the subscription owner also manages team members, sites, competitors and team filters. Google Trends, the social networks, Wikipedia trends and the occasions are free for every signed-in JetSEO user.
+
+**Written by JetSEO (from 1.1).** «نوشتن با هوش مصنوعی» opens a box on the card: «جت‌سئو بنویسد», with the most credits a run takes and whose account pays, and the prompt to copy as before. It needs a server that offers it (`state.writing`) and a story at least two sites told; a story already «در سایت شما» keeps the copied prompt only. The result is in «نوشته‌های من»: three headlines to choose from, lead and body, what to check before publishing (numbers, quotes and Latin names no source has, text too close to a source), «کپی متن» (with headings) and a Word file. With the WordPress plugin connected (`state.wordpress`), «پیش‌نویس در وردپرس» opens the text there. Nothing is published by itself.
+
+## The WordPress plugin
+
+`OtherApp/jetseonews-wp-plugin` of the JetSEO repository runs this extension inside WordPress's admin: the panel as a page and beside any page, and `background.js` for the alerts. Its `host.js` stands in for `chrome.*`, so a new `chrome` call in `api.js`, `lib.js`, `background.js` or `panel.js` has to be added there too, and a new `api/News` path has to pass its `jetseo_news_path_ok`. `window.newsWordPress` tells `panel.js` where it is; an element with the class `chrome-only` is hidden there, one with `host-only` is hidden here. The files are copied by that plugin's `tools/pack.ps1`, never edited there.
 
 ## Install (development)
 
@@ -89,6 +95,8 @@ Chrome 116 or later.
   - `foreign?hours=&category=`: international stories, each with `covers`: the Persian headlines found for it, if any. 403 `{reason: "no-foreign"}` when the tier does not include it; `state.foreignNews` says so beforehand, and a server without that field hides the tab.
   - `POST mark?storyId=&status=taken|dismissed|none`: the team's mark on a story: «Take» and «Dismiss» in «Global», «رد شد» on a coverage gap (held for the whole team).
   - `POST keywords` with a JSON array of phrases (at most 300): `{keywords: [{keyword, volume, informational}]}` for those JetSEO has a monthly search volume for («کلمات پرجستجو»). A server without it answers 404: the phrases then show without their searches.
+  - `POST write` with `{storyId, kind: new|gap|foreign, angles}`: 202 `{id}`; 402 over the member's monthly cap, 404 no such story, 409 `{id}` another run is open, 503 not set up. `write/{id}`: that run (`status`: `reading`, `writing`, `done` with `result`, `failed` with `message`). `writes`: the member's last 50. `state.written`: there are any, so «نوشته‌های من» stays after the module ended.
+  - `POST watched?hours=` with a JSON array of the member's own watched words: their stories and the team's, from one site up. The words are used for that answer only.
   - Free, signed in only: `google`, `wiki?mode=rising|top|edits|missing`, `days?offset=0..2`, and `social?hours=`: `{now, updatedAt, media, plain, videos}`. `media` and `plain` are Telegram entries `{id, title, url, kind: video|photo|text, duration, channels, sites, views, perHour, relative, firstAt, lastAt, topic, watch, watchWord, posts: [{title, url, at, channel, domain, views, perHour, relative, kind, duration}]}`, a team's filters applied, each also with `firstChannel`, `leadMinutes`, `trend`, `spark` (views at each read, null under 3) and, for a team, `mark`; `videos` are `{source: aparat|youtube, title, url, at, channel, views, duration, section, poster, topic, watch, watchWord}`. An entry and each of its posts also has `reactions`, an entry `reactionTop`. `social` also answers `words: [{text, channels, posts, ratio, title, url, story}]`. `social/day`: `{now, day, media, plain, channels: [{channel, domain, stories, first, posts, videos}]}`, yesterday's ten of each and who told the shared stories first. A server without it answers 404 and the list says it did not load.
   - A 401 means signed out; the extension forgets the token. A 403 `{reason: "no-module"}` means no subscription; only Google Trends, Wikipedia trends and the occasions stay.
 - **Google's autocomplete** (`suggestqueries.google.com`, the «مردم چه می‌پرسند؟» and «کلمات پرجستجو»): read directly, since Google Search is not filtered in Iran. An optional host permission, asked on the first «مردم چه می‌پرسند؟» click or «کلمات پرجستجو» search: a new required one would disable the extension on update until each user approves it.
@@ -97,7 +105,7 @@ Chrome 116 or later.
 
 ## Release
 
-1. Raise `version` in `manifest.json`.
+1. Raise `version` in `manifest.json`. The WordPress plugin takes the same version (its README).
 2. Run `node tools/check.js` and `powershell -ExecutionPolicy Bypass -File tools/shots.ps1 -Check`, then `tools/shots.ps1` for the store's screenshots (sample data for a new list goes in `tools/mock.js`).
 3. Run `powershell -ExecutionPolicy Bypass -File tools/pack.ps1`. It writes `JetseoNewsExtension-<version>.zip` next to the repository, its manifest without `key` (the store refuses it).
 4. **Chrome Web Store:** to keep the same id, the first upload of a new item must carry the private key of the manifest's `key`: `tools/pack.ps1 -Key <path to the .pem>` adds it as `key.pem`. That key is kept outside this repository, never committed (see `.gitignore`); later uploads go without it.

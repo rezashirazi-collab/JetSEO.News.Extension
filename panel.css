@@ -171,6 +171,20 @@ textarea { width: 100%; min-height: 60px; border: 1px solid var(--line); border-
 .acts { margin-inline-start: auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-items: center }
 .acts .btn { white-space: nowrap }
 .acts .btn.small { margin-inline-start: 0 }
+/* «نوشتن با هوش مصنوعی»: the box on a card, and a text in «نوشته‌های من» */
+.write-box { margin: 8px 0 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg) }
+.write-box p { margin: 0 0 6px }
+.write-box .actions, .draft > .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px }
+.write-box .btn.small, .draft .btn.small { margin-inline-start: 0 }
+body.host .chrome-only, body.host.page #view, body:not(.host) .host-only { display: none }
+.btn:disabled { opacity: .5; cursor: default }
+.draft { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px }
+.draft p { margin: 0 0 8px }
+.draft fieldset { border: 0; margin: 0; padding: 0 }
+.draft-body { margin: 8px 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; line-height: 2; max-width: 75ch }
+.draft-body h4 { margin: 12px 0 4px; font-size: 14.5px }
+.draft-checks { margin-bottom: 8px; padding: 8px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn) }
+.draft-checks ul { margin: 4px 0 0; padding-inline-start: 18px }
 /* the controls behind «فیلتر» */
 .controls.filters { padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px }
 .controls label { display: inline-flex; gap: 6px; align-items: center }

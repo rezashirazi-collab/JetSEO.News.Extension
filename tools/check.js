@@ -134,6 +134,19 @@ assert.strictEqual(ids(api.newsGlobal(stories, prefs())), "[1,3]");
 assert.strictEqual(ids(api.newsPersonal(stories, prefs({ watchOnly: false }))), "[1,2,3]");
 assert.strictEqual(ids(api.newsPersonal(stories, prefs({ watch: [] }))), "[1,2,3]");
 
+// the topic chips are strict over the lists: a followed word's story of another topic is only in the alerts, on the
+// dashboard and under «کلیدواژه‌های من»; while «فقط کلیدواژه‌های من» is on, the words choose and the topics do not
+const shares = [{ id: 1, topic: "economy", title: "سود سهام عدالت واریز شد", items: [{ title: "سود سهام عدالت واریز شد", domain: "a.ir" }] },
+  { id: 2, topic: "sport", title: "نتیجه بازی", items: [{ title: "نتیجه بازی", domain: "a.ir" }] }, { id: 3, topic: null, title: "خبر", items: [{ title: "خبر", domain: "a.ir" }] }];
+const sportDesk = (more) => prefs({ topics: ["sport"], watch: ["سهام عدالت", "سود"], watchOnly: false, ...more });
+assert.strictEqual(ids(api.newsPersonal(shares, sportDesk(), true)), "[2]");
+assert.strictEqual(ids(api.newsPersonal(shares, sportDesk())), "[1,2]");
+assert.strictEqual(ids(api.newsPersonal(shares, sportDesk({ watchOnly: true }), true)), "[1]");
+// every followed word of a story, and the team's when it is none of the user's
+assert.strictEqual(api.newsWordsOf(shares[0], sportDesk()).join("|"), "سهام عدالت|سود");
+assert.strictEqual(api.newsWordsOf({ ...shares[0], watch: true, watchWord: "سهام عدالت" }, sportDesk()).join("|"), "سهام عدالت|سود");
+assert.strictEqual(api.newsWordsOf({ ...shares[1], watch: true, watchWord: "بازی" }, sportDesk()).join("|"), "بازی");
+
 // a watched word marks a story in its main headline or in two sources' headlines, not in one other source's alone,
 // and the word comes along for the badge
 const told2 = (title, ...others) => ({ title, items: [title, ...others].map((t, i) => ({ title: t, domain: `${i}.ir` })) });
@@ -176,6 +189,8 @@ assert.strictEqual(socialIds(api.socialRows(social, free({ excluded: ["زلزل�
 const desk = api.socialRows(social, free({ topics: ["sport"], watch: ["دلار"] }), "media", "channels");
 assert.strictEqual(socialIds(desk), "telegram:2 aparat: youtube:قیمت ");
 assert.strictEqual(desk.youtube[0].watchWord, "دلار");
+// on the lists themselves it does not
+assert.strictEqual(socialIds(api.socialRows(social, free({ topics: ["sport"], watch: ["دلار"] }), "media", "channels", true)), "telegram:2 aparat: youtube:");
 assert.strictEqual(socialIds(api.socialRows(social, prefs(), "media", "channels")), "telegram: aparat: youtube:قیمت ");
 assert.deepStrictEqual([api.clock(42), api.clock(605), api.clock(3753)], ["۰:۴۲", "۱۰:۰۵", "۱:۰۲:۳۳"]);
 
@@ -274,6 +289,19 @@ for (const kind of Object.keys(PROMPT_KINDS)) {
 assert.ok(storyPrompt({ title: "t", firstSource: "ایسنا", items: [] }, "new").includes("سوژه: t\nاولین: ایسنا\n\n"));
 // a foreign story has no firstSource and may have no Persian headline
 assert.ok(storyPrompt({ title: "Nvidia", sources: 2, items: [{ source: "Reuters", title: "t", url: "https://r.example" }] }, "foreign").includes("اولین: Reuters"));
+
+// What JetSEO wrote (lib.js draftHtml, draftText, draftChecks): headings as headings, and nothing of the text as markup.
+{
+  const { draftHtml, draftText, draftChecks } = vm.runInContext("({ draftHtml, draftText, draftChecks })", api);
+  const r = { titles: ["t"], lead: "لید <b>", body: "اول\n\n## میان‌تیتر\n\nدوم <script>", meta: "متا", tags: ["الف", "ب"], notes: ["نکته"],
+    sources: [{ name: "ایسنا", url: "https://a.example/1" }], warnings: { numbers: ["35"], quotes: ["نقل ساختگی"], names: [], similar: 40 } };
+  const html = draftHtml(r, "تیتر & دو");
+  assert.ok(html.includes("<h1>تیتر &amp; دو</h1>") && html.includes("<h2>میان‌تیتر</h2>") && html.includes("<p>دوم &lt;script&gt;</p>") && !html.includes("متا"));
+  assert.ok(["متا", "الف، ب", "https://a.example/1", "نقل ساختگی"].every((x) => draftHtml(r, "t", true).includes(x)));
+  assert.strictEqual(draftText(r, "تیتر"), "تیتر\n\nلید <b>\n\nاول\n\nمیان‌تیتر\n\nدوم <script>");
+  assert.strictEqual(draftChecks(r).length, 4);
+  assert.strictEqual(draftChecks({ warnings: { similar: 15 } }).length, 0);
+}
 
 // patch (panel.js, the dashboard's cards): a card that did not change stays the same element, one that changed is put
 // in anew, and what another tab drew goes. The DOM here is just big enough for it: a box of <section> elements.
