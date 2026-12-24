@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="jt-think-title" stroke-linecap="round" stroke-linejoin="round">
+<title id="jt-think-title">Jetti considers a question</title>
+<defs>
+<linearGradient id="jt-think-shell" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="50%" stop-color="#FAFDFF"/><stop offset="100%" stop-color="#E2F1FF"/></linearGradient>
+<linearGradient id="jt-think-frost" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#D5EEFF"/><stop offset="100%" stop-color="#ADCEF8"/></linearGradient>
+<linearGradient id="jt-think-shield" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#344866"/><stop offset="50%" stop-color="#223250"/><stop offset="100%" stop-color="#17253F"/></linearGradient>
+<linearGradient id="jt-think-iris" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#58B8FA"/><stop offset="50%" stop-color="#83DFFF"/><stop offset="100%" stop-color="#B2F5FF"/></linearGradient>
+<linearGradient id="jt-think-orange" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FF9526"/><stop offset="50%" stop-color="#FF6904"/><stop offset="100%" stop-color="#FF4915"/></linearGradient>
+<linearGradient id="jt-think-gold" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#FFE27B"/><stop offset="100%" stop-color="#FFB42A"/></linearGradient>
+<linearGradient id="jt-think-turbo" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#FF4912"/><stop offset="50%" stop-color="#FF7111"/><stop offset="100%" stop-color="#FFA621"/></linearGradient>
+<clipPath id="jt-think-hull"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="#222F4B"/></clipPath>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.jt-think-ponder{transform-origin:0px 0px;animation:jt-think-ponder 3.25s ease-in-out 0s infinite}@keyframes jt-think-ponder{50%{transform:translateY(-2px)}}
+.jt-think-ask{transform-origin:0px 0px;animation:jt-think-ask 3.25s ease-in-out 0s infinite}@keyframes jt-think-ask{50%{transform:translateY(-5px) rotate(7deg)}}
+.jt-think-burn{transform-origin:0px 51px;animation:jt-think-burn 0.96s ease-in-out 0s infinite}@keyframes jt-think-burn{24%{transform:scale(.96,.9)}47%{transform:scale(1.03,.98)}72%{transform:scale(.96,.86)}}
+.jt-think-blink{transform-origin:0px -25px;animation:jt-think-blink 4.1s ease-in-out 0s infinite}@keyframes jt-think-blink{0%,90%,96%,100%{transform:scaleY(1)}93%{transform:scaleY(.065)}}
+.jt-think-float{transform-origin:0px 0px;animation:jt-think-float 3.2s ease-in-out 0s infinite}@keyframes jt-think-float{50%{transform:translateY(-4px)}}
+}
+</style>
+<g class="jt-think-float"><g transform="translate(113 132) rotate(-9) scale(0.995)"><g class="jt-think-burn"><path d="M-24 50Q-25 84-3 109Q0 112 3 109Q25 84 24 50Z" fill="url(#jt-think-turbo)"/><path d="M-14 50Q-14 76-1 91Q0 92 1 91Q14 76 14 50Z" fill="#FFCE43"/><path d="M-6 53Q-6 68 0 74Q6 68 6 53Z" fill="#FFF397"/></g>
+<path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-think-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/><g transform="scale(-1 1)"><path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-think-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/></g>
+<path d="M-44-9Q-65-9-79 13C-87 28-74 34-65 26Q-55 17-43 15Z" fill="url(#jt-think-orange)" stroke="#222F4B" stroke-width="5.5"/><g clip-path="url(#jt-think-hull)"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="url(#jt-think-shell)"/><path d="M32-73C55-24 35 37 9 56L59 64V-66Z" fill="url(#jt-think-frost)"/><path d="M-54-120H55V-59Q0-78-54-59Z" fill="url(#jt-think-orange)"/><path d="M0-109C13-99 22-85 28-65.95Q41-63.58 54-59V-110Z" fill="#F2460E" opacity=".46"/><g transform="translate(-13.8 -86.5) rotate(-49)"><ellipse cx="0" cy="0" rx="11.15" ry="3.32" fill="#FFFFFF"/></g>
+</g>
+<path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="none" stroke="#222F4B" stroke-width="5.7"/><path d="M0-56C30-56 44-47 44-21C44 6 29 13 0 13C-29 13-44 6-44-21C-44-47-30-56 0-56Z" fill="url(#jt-think-shield)"/><g class="jt-think-blink"><g transform="translate(-19 -25)"><ellipse cx="0" cy="0" rx="12.8" ry="16.1" fill="url(#jt-think-iris)"/><g transform="translate(2.6 -3.1)"><ellipse cx="0" cy="0" rx="8.3" ry="11.3" fill="#0C192E"/><ellipse cx="2.7" cy="-4.7" rx="3.48" ry="3.48" fill="#FFFFFF"/><ellipse cx="-3" cy="5.7" rx="1.36" ry="1.36" fill="#92DEFF"/></g>
+</g>
+<g transform="translate(19 -25)"><ellipse cx="0" cy="0" rx="12.8" ry="16.1" fill="url(#jt-think-iris)"/><g transform="translate(2.6 -3.1)"><ellipse cx="0" cy="0" rx="8.3" ry="11.3" fill="#0C192E"/><ellipse cx="2.7" cy="-4.7" rx="3.48" ry="3.48" fill="#FFFFFF"/><ellipse cx="-3" cy="5.7" rx="1.36" ry="1.36" fill="#92DEFF"/></g>
+</g>
+</g>
+<ellipse cx="-31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-think-orange)"/><ellipse cx="31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-think-orange)"/><path d="M-9 2Q0 6 8-2" fill="none" stroke="#FFFFFF" stroke-width="4.8"/><g transform="translate(-5 7) scale(.84)"><path d="M-21 34L-11 24Q-9 22-7 24L-1 30L8 21L5 18Q3 15 7 15L21 16Q23 16 23 18L22 32Q22 35 19 33L15 29L1 42Q-1 44-3 42L-10 35L-16 41Q-18 43-20 41L-23 38Q-24 36-21 34Z" fill="url(#jt-think-orange)"/></g>
+<g class="jt-think-ponder"><path d="M49 5C57-6 70 .5 67 15C64 32 39 37 24 27C12 20 15 7 26 6Q32 5 37 11Q46 13 49 5Z" fill="url(#jt-think-orange)" stroke="#222F4B" stroke-width="5.5"/><path d="M22 15Q23 12 27 12" fill="none" stroke="#FFDC89" stroke-width="2.5"/></g>
+</g>
+</g>
+ <g transform="translate(204 48)"><g class="jt-think-ask"><path d="M-17-7C-17-22-5-27 6-24C21-20 22-2 10 5L1 11V17M1 36v.1" fill="none" stroke="#222F4B" stroke-width="22"/><path d="M-17-7C-17-22-5-27 6-24C21-20 22-2 10 5L1 11V17M1 36v.1" fill="none" stroke="url(#jt-think-gold)" stroke-width="11"/><ellipse cx="1" cy="36" rx="5.5" ry="5.5" fill="#FFC449"/></g>
+</g>
+
+</svg>

@@ -77,7 +77,8 @@ Chrome 116 or later.
 | `panel.html`, `panel.css`, `panel.js` | The side panel. Every value from the server is escaped (`esc`); links must be `http(s)` (`safeUrl`). |
 | `lib.js` | The panel's rules that need no page (the story prompts, a headline's media kind, a phrase's type, what a headline lacks), so `tools/check.js` can run them. Loaded between `api.js` and `panel.js`. |
 | `fonts/` | Vazirmatn Regular and Bold (SIL Open Font License, `Vazirmatn-OFL.txt`). |
-| `tools/check.js` | `node tools/check.js`: the checks of `api.js` and `lib.js` that need no browser (the CSV of «خروجی», the text folding, the alerts' lists, the quiet hours, the prompts). |
+| `mascot/` | JetSEO's rocket, the poses `panel.css` shows (`.jetti-<pose>`): the sign-in, the first question, a wait, an empty list, an error. The drawings come from the main extension's `brand/mascot`. |
+| `tools/check.js` | `node tools/check.js`: the checks of `api.js` and `lib.js` that need no browser (the CSV of «خروجی», the text folding, the alerts' lists, the quiet hours, the prompts), and that every pose of the rocket has its rule and its file. |
 | `tools/pack.ps1` | Builds the release zip (forward-slash paths, as the Chrome Web Store requires). |
 | `tools/shots.ps1`, `tools/mock.js` | The panel drawn by headless Edge from made-up sample data (`mock.js` stubs `chrome.*` and `fetch`). `-Check`: the smoke check, every list and «تنظیمات» drawn with no error in the panel. Without it: the store's five 1280x800 screenshots, in `..\_publish\JetSEO-News-<version>\` unless `-Out` says otherwise. |
 

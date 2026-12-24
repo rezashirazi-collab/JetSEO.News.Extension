@@ -73,11 +73,16 @@ function clearList() {
   main.style.minHeight = "";
 }
 
+// JetSEO's rocket (mascot/, panel.css): over a list with nothing in it, unless a search or a filter emptied it.
+// filtered: also the count of what the server sent, for the filters that leave no mark on the list (muted sites, excluded
+// words, topics, «رد شد»): «جا نمانده‌اید» with a cheering rocket over gaps the user only hid would be wrong.
+const emptyClass = (filtered, pose = "sleep") => (filtered ? "empty" : `empty jetti-${pose}`);
+
 // A list that did not load. Status 0 is the network (newsApi), and the text says so: «بارگذاری نشد» alone reads as a
 // fault of JetSEO's. Such a list is read again by itself once the browser is back online.
 const loadFailed = (res, what = "فهرست") => (res.status === 0
-  ? `<div class="empty offline">اتصال به جت‌سئو برقرار نیست؛ اینترنت خود را بررسی کنید. با برگشتن اتصال، ${what} خودش دوباره خوانده می‌شود.</div>`
-  : `<div class="empty">${what} بارگذاری نشد. <button class="btn ghost small" type="button" data-retry>دوباره</button></div>`);
+  ? `<div class="empty offline jetti-sad">اتصال به جت‌سئو برقرار نیست؛ اینترنت خود را بررسی کنید. با برگشتن اتصال، ${what} خودش دوباره خوانده می‌شود.</div>`
+  : `<div class="empty jetti-sad">${what} بارگذاری نشد. <button class="btn ghost small" type="button" data-retry>دوباره</button></div>`);
 window.addEventListener("online", () => { if (main.querySelector(".offline")) start(); });
 main.addEventListener("click", (e) => { if (e.target.closest("[data-retry]")) start(); });
 
@@ -223,7 +228,7 @@ async function start() {
     state = null;
     renderNav();
     clearList();
-    main.innerHTML = `<div class="center offline"><p>اتصال به جت‌سئو برقرار نشد.${res.status === 0 ? " اینترنت خود را بررسی کنید؛ با برگشتن اتصال، خودش دوباره امتحان می‌کند." : ""}</p><button class="btn ghost" id="retry" type="button">دوباره</button></div>`;
+    main.innerHTML = `<div class="center offline jetti-sad"><p>اتصال به جت‌سئو برقرار نشد.${res.status === 0 ? " اینترنت خود را بررسی کنید؛ با برگشتن اتصال، خودش دوباره امتحان می‌کند." : ""}</p><button class="btn ghost" id="retry" type="button">دوباره</button></div>`;
     document.getElementById("retry").onclick = start;
     return;
   }
@@ -277,7 +282,7 @@ async function chooseRole(key) {
 function showRoles() {
   tabsNav.hidden = subtabsNav.hidden = true;
   clearList();
-  main.innerHTML = `<section class="card roles">
+  main.innerHTML = `<section class="card roles jetti-think">
     <h3>کار شما در تحریریه چیست؟</h3>
     <p class="muted">فقط فهرست‌هایی را نشان می‌دهیم که به کارتان می‌آید. هر وقت خواستید در «تنظیمات» عوضش کنید.</p>
     <div class="role-list">${roleButtons()}</div></section>`;
@@ -361,7 +366,7 @@ function signedOut() {
   clearList();
   who.textContent = "";
   setBanner(null);
-  main.innerHTML = `<div class="center">
+  main.innerHTML = `<div class="center jetti-hello">
     <p>با حساب جت‌سئوی خود وارد شوید. بعد از ورود به همین‌جا برگردید.</p>
     <a class="btn" href="${safeUrl(newsLoginUrl())}" target="_blank" rel="noopener">ورود به جت‌سئو</a>
     <p class="muted" style="margin-top:14px"><a href="#" id="check">وارد شده‌ام؛ دوباره بررسی کن</a></p>
@@ -1373,7 +1378,7 @@ async function showTopics(id) {
       .sort((TOPIC_SORTS[prefs.topicSort] ?? TOPIC_SORTS.top).by);
     setExport("سوژه‌های داغ", STORY_HEADER, shown.map((s) => storyRow(s)));
     list.innerHTML = note + (shown.length ? shown.map((s) => storyCard(s, now)).join("")
-      : `<div class="empty">${q ? `سوژه‌ای با «${esc(topicQuery)}» نیست.` : byWord ? "در این چند ساعت سوژه‌ای با کلیدواژه‌های شما نیست؛ ساعت‌های بیشتری را انتخاب کنید." : `در این چند ساعت سوژه‌ای با این تعداد منبع${prefs.topics.length ? " در موضوع‌های انتخاب‌شده" : ""} نیست.`}</div>`) + (byWord ? "" : hidden);
+      : `<div class="${emptyClass(q || byWord || stories.length || hidden)}">${q ? `سوژه‌ای با «${esc(topicQuery)}» نیست.` : byWord ? "در این چند ساعت سوژه‌ای با کلیدواژه‌های شما نیست؛ ساعت‌های بیشتری را انتخاب کنید." : `در این چند ساعت سوژه‌ای با این تعداد منبع${prefs.topics.length ? " در موضوع‌های انتخاب‌شده" : ""} نیست.`}</div>`) + (byWord ? "" : hidden);
   };
   document.getElementById("q").oninput = (e) => { topicQuery = e.target.value; if (stories) render(); };
   // The words go along because only this browser knows the user's own: a followed subject is seldom among the 60
@@ -1411,7 +1416,7 @@ function gapGuide(site, forMine = false) {
   const owner = state?.access?.role === "owner";
   const link = `<a class="btn" href="${safeUrl((state?.panelUrl ?? "") + "?tab=sites")}" target="_blank" rel="noopener">سایت و رقبا در پنل</a>`;
   const step = (done, title, text) => `<li class="${done ? "done" : ""}"><b>${done ? "✓ " : ""}${title}</b><span class="muted">${text}</span></li>`;
-  return `<section class="card guide">
+  return `<section class="card guide ${forMine ? "jetti-point" : "jetti-compare"}">
     <h3>${forMine ? "«مطالب ما» با دو قدم راه می‌افتد" : "«رقبا زده‌اند، ما نه» با سه قدم راه می‌افتد"}</h3>
     <ol>
       ${step(!!site, "سایت خود را انتخاب کنید", "از سایت‌هایی که در پنل جت‌سئو دارید.")}
@@ -1448,12 +1453,15 @@ async function showGap(id) {
   const key = (s) => `${site.id}:${s.id}`;
   risingMinutes = res.data.risingMinutes ?? risingMinutes;
   const stories = newsPersonal(res.data.stories, prefs, true).filter((s) => !skipped.has(key(s)));
+  const hiddenAll = !stories.length && res.data.stories?.length > 0;
   setExport(`رقبا زده‌اند ${site.domain}`, [...STORY_HEADER, "رقبایی که زده‌اند"], stories.map((s) => storyRow(s, [(s.competitors ?? []).join("، ")])));
   list.innerHTML = staleNote(res.data) + `<p class="muted">سوژه‌هایی که دست‌کم ${fa(res.data.minCompetitors)} رقیب از ${fa(res.data.competitors)} رقیب شما کار کرده‌اند و ${esc(res.data.site)} نه.</p>` +
     (stories.length ? stories.map((s) => storyCard(s, res.data.now, {
       meta: `<span>رقبا: ${esc((s.competitors ?? []).join("، "))}</span>`,
       menu: `<button class="btn ghost small" type="button" data-skip="${esc(key(s))}" title="کار نمی‌کنیم؛ برای همه تیم پنهان می‌شود و هشدار نمی‌دهد">رد شد</button>`,
-    })).join("") : `<div class="empty">${emptyText(prefs, "جا نمانده‌اید؛ هرچه رقبا زده‌اند، شما هم زده‌اید.")}</div>`);
+    })).join("") : `<div class="${emptyClass(newsFocused(prefs) || hiddenAll, "happy")}">${emptyText(prefs, hiddenAll
+      ? "همه سوژه‌های این فهرست پنهان‌اند: یا «رد شد» خورده‌اند یا فیلترهای شما در «تنظیمات» کنارشان گذاشته است."
+      : "جا نمانده‌اید؛ هرچه رقبا زده‌اند، شما هم زده‌اید.")}</div>`);
   // Every gap the icon's number counts (background.js pollOnce), a watched story of another topic too: one left out here
   // would bring the number back at the next round, with nothing in this list to look at.
   const counted = newsPersonal(res.data.stories, prefs);
@@ -1588,7 +1596,7 @@ async function showGlobal(id) {
   list.innerHTML = staleNote(res.data) +
     `<details class="about muted"><summary>سوژه‌هایی که دست‌کم ${fa(res.data.minSources)} رسانه خارجی گفته‌اند. <u>بیشتر</u></summary>«در رسانه فارسی دیده شد» یعنی نام‌های لاتین سوژه (شرکت، محصول) در تیتر یک رسانه فارسی هست؛ سوژه بدون این برچسب هم ممکن است به فارسی کار شده باشد، پس پیش از نوشتن بررسی کنید.</details>` +
     (stories.length ? stories.map((s) => globalCard(s, res.data.now, res.data.risingHours)).join("")
-      : `<div class="empty">${all.length ? "همه سوژه‌های این چند ساعت در رسانه‌های فارسی دیده شده‌اند." : emptyText(prefs, "در این چند ساعت سوژه‌ای با این تعداد منبع نیست.")}</div>`);
+      : `<div class="${emptyClass(newsFocused(prefs) || res.data.stories?.length)}">${all.length ? "همه سوژه‌های این چند ساعت در رسانه‌های فارسی دیده شده‌اند." : emptyText(prefs, "در این چند ساعت سوژه‌ای با این تعداد منبع نیست.")}</div>`);
 }
 
 // «۲ ساعت و ۵ دقیقه»
@@ -1655,7 +1663,7 @@ async function showMine(id) {
         <button class="btn ghost small" type="button" data-check="${n}">بررسی سئو</button></div>
       <div data-cmp="${n}"></div>
       <div data-out="${n}"></div>
-    </article>`).join("") : `<div class="empty">در ۲۴ ساعت اخیر خبری از این سایت خوانده نشده است.</div>`);
+    </article>`).join("") : `<div class="empty jetti-sleep">در ۲۴ ساعت اخیر خبری از این سایت خوانده نشده است.</div>`);
   list.onclick = (e) => {
     const b = e.target.closest("button[data-check]");
     if (b) runCheck(items[+b.dataset.check].url, list.querySelector(`[data-out="${b.dataset.check}"]`));
@@ -1778,7 +1786,7 @@ async function showTrends(id) {
         <button class="btn ghost small" type="button" data-copy="${esc(brief(t))}" title="نام ترند و خبرهایش کپی می‌شود تا برای همکارتان بفرستید">کپی برای همکار</button></div>
       ${t.news?.length ? `<div class="sub">خبرهای مرتبط</div><ul class="muted" style="margin:0;padding-inline-start:16px">${t.news.map((x) => `<li><a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ul>` : ""}
       <div class="angles"></div>
-    </article>`).join("") : `<div class="empty">ترندی نیست.</div>`);
+    </article>`).join("") : `<div class="empty jetti-sleep">ترندی نیست.</div>`);
 }
 
 // «کلمات پرجستجو» (with the module): what readers search about a subject, like the panel's «کلمات کلیدی پرجستجو» but
@@ -1821,7 +1829,7 @@ async function showKeywords(id) {
       <div class="seg" id="kwmode" role="group" aria-label="نوع عبارت">${Object.entries({ focus: "پرسشی و اطلاعاتی", all: "همه" }).map(([v, t]) =>
         `<button type="button" data-mode="${v}" class="${v === kwMode ? "on" : ""}" aria-pressed="${v === kwMode}">${t}</button>`).join("")}</div>
     </form>
-    <div id="list"></div>`;
+    <div id="list"><div class="empty jetti-search"></div></div>`;
   const list = document.getElementById("list");
   // Chrome's permission prompt is in English and names a host the user never heard of: said beforehand, until granted
   chrome.permissions.contains({ origins: [SUGGEST_ORIGIN] }).then((granted) => {
@@ -1837,7 +1845,7 @@ async function showKeywords(id) {
         <td><span class="badge ${r.type === "question" ? "watch" : r.type === "info" ? "tg" : ""}">${KW_TYPES[r.type]}</span></td>
         <td class="num">${r.volume == null ? "—" : fa(r.volume)}</td>
         <td><a href="${newsUrl(r.keyword)}" target="_blank" rel="noopener">خبرها</a></td></tr>`).join("")}</tbody></table></section>`
-      : `<div class="empty">${kwRows.length ? `برای «${esc(kwSeed)}» عبارت پرسشی یا اطلاعاتی پیدا نشد؛ «همه» را ببینید.` : `گوگل برای «${esc(kwSeed)}» عبارتی پیشنهاد نمی‌دهد. املای آن را بررسی کنید یا کلمه کوتاه‌تر و کلی‌تری بنویسید.`}</div>`);
+      : `<div class="${emptyClass(kwRows.length, "think")}">${kwRows.length ? `برای «${esc(kwSeed)}» عبارت پرسشی یا اطلاعاتی پیدا نشد؛ «همه» را ببینید.` : `گوگل برای «${esc(kwSeed)}» عبارتی پیشنهاد نمی‌دهد. املای آن را بررسی کنید یا کلمه کوتاه‌تر و کلی‌تری بنویسید.`}</div>`);
   };
   document.getElementById("kwmode").onclick = (e) => {
     const b = e.target.closest("button[data-mode]");
@@ -1862,7 +1870,7 @@ async function showKeywords(id) {
       return;
     }
     document.getElementById("kwperm").hidden = true;
-    list.innerHTML = `<div class="empty" id="kwwait">در حال خواندن پیشنهادهای گوگل…</div>`;
+    list.innerHTML = `<div class="empty jetti-fly" id="kwwait">در حال خواندن پیشنهادهای گوگل…</div>`;
     const ideas = await keywordIdeas(seed, (done, all) => {
       const wait = document.getElementById("kwwait");
       if (wait && id === loadId) wait.textContent = `در حال خواندن پیشنهادهای گوگل… ${fa(done)} از ${fa(all)}`;
@@ -1955,7 +1963,7 @@ async function showWiki(id) {
         <a href="${esc(translateUrl(enLink(a.article)))}" target="_blank" rel="noopener">ترجمه مقاله</a>
         ${newsLink(a.article.replace(/_/g, " "))}</div>
       ${wikiBar(a.views, items[0].views)}
-    </article>`).join("") : `<div class="empty">همه مقاله‌های پربازدید انگلیسی این روز، مقاله فارسی دارند.</div>`);
+    </article>`).join("") : `<div class="empty jetti-happy">همه مقاله‌های پربازدید انگلیسی این روز، مقاله فارسی دارند.</div>`);
   } else if (mode === "edits") {
     const edits = data.edits ?? [];
     const boxed = wikiBoxed(edits);
@@ -1965,7 +1973,7 @@ async function showWiki(id) {
       <h3><a href="${wikiLink(p.title)}" target="_blank" rel="noopener">${esc(p.title)}</a></h3>`, `
       <div class="meta"><span class="badge ${p.editors >= 4 ? "late" : "watch"}">${fa(p.editors)} ویرایشگر</span><span>${fa(p.edits)} ویرایش</span>
         <a href="${wikiLink(p.title)}?action=history" target="_blank" rel="noopener">تاریخچه</a> ${newsLink(p.title)} ${wikiAngles(p.title)}</div>
-      <div class="angles"></div>`, boxed)).join("") : `<div class="empty">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
+      <div class="angles"></div>`, boxed)).join("") : `<div class="empty jetti-sleep">در ۳ ساعت اخیر مقاله‌ای ویرایش همزمان نداشته است.</div>`);
   } else {
     const items = data.items ?? [];
     const date = new Date(data.day).toLocaleDateString("fa-IR", { timeZone: "UTC" });
@@ -1987,7 +1995,7 @@ async function showWiki(id) {
         ${newsLink(title)} ${wikiAngles(title)}</div>
       ${wikiBar(a.views, max)}
       <div class="angles"></div>`, boxed);
-      }).join("") : `<div class="empty">مقاله‌ای با جهش بازدید نیست.</div>`);
+      }).join("") : `<div class="empty jetti-sleep">مقاله‌ای با جهش بازدید نیست.</div>`);
   }
 }
 
@@ -2051,11 +2059,14 @@ async function showTelegram(id) {
   if (res.status === 403) return start();
   if (res.status !== 200) { list.innerHTML = loadFailed(res); return; }
   const stories = newsPersonal(res.data.stories, prefs, true);
+  const hiddenAll = !stories.length && res.data.stories?.length > 0;
   setExport("فقط در تلگرام", STORY_HEADER, stories.map((s) => storyRow(s)));
   // the owner asks for the channels of the team's field in the panel («سایت و رقبا»); JetSEO adds them after a look
   const own = state?.access?.role === "owner" ? ` <a href="${safeUrl((state?.panelUrl ?? "") + "?tab=sites")}" target="_blank" rel="noopener">پیشنهاد کانال تلگرام حوزه خودتان در پنل</a>` : "";
   list.innerHTML = staleNote(res.data) + `<p class="muted">سوژه‌هایی که دست‌کم ${fa(res.data.minChannels)} کانال تلگرام گفته‌اند و هنوز هیچ سایتی نه. پست‌های رو به رشد کانال‌ها حالا در «ترندها ← شبکه‌های اجتماعی» است.${own}</p>` +
-    (stories.length ? stories.map((s) => storyCard(s, res.data.now)).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت سوژه‌ای فقط در تلگرام نیست.")}</div>`);
+    (stories.length ? stories.map((s) => storyCard(s, res.data.now)).join("") : `<div class="${emptyClass(newsFocused(prefs) || hiddenAll)}">${emptyText(prefs, hiddenAll
+      ? "همه سوژه‌های این فهرست با فیلترهای شما در «تنظیمات» پنهان‌اند."
+      : "در این چند ساعت سوژه‌ای فقط در تلگرام نیست.")}</div>`);
 }
 
 // «شبکه‌های اجتماعی» (free): what spreads on the social networks (lib.js socialRows), in four views.
@@ -2197,6 +2208,8 @@ async function showSocial(id) {
   // the hot stories that did not answer leave the list without its «فرصت» badges, not without its rows
   if (hot?.status === 200) rows.telegram = socialChance(rows.telegram, hot.data.stories);
   const sources = mode === "plain" ? ["telegram"] : socialSource ? [socialSource] : Object.keys(SOCIAL_SOURCES);
+  // what the server sent for this view: a list empty in spite of it was emptied by a filter
+  const sent = [...(res.data[mode] ?? []), ...(mode === "media" ? res.data.videos ?? [] : [])].length;
   const intro = mode === "media"
     ? "آنچه در شبکه‌های اجتماعی با ویدئو یا عکس دست‌به‌دست می‌شود: سوژه‌های کانال‌ها (هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گذاشته‌اند)، ویدئوهای صفحه اول آپارات و ویدئوهای یوتیوب (کانال‌های منتخب، و ویدئوهای فارسی برای ترندهای امروز گوگل)."
     : "سوژه‌هایی که کانال‌ها به صورت متن نوشته‌اند: هر سوژه یک کارت، با تعداد کانال‌هایی که آن را گفته‌اند و سرعت بالا رفتن بازدیدش.";
@@ -2205,6 +2218,7 @@ async function showSocial(id) {
   const render = () => {
     const q = newsFold(socialQuery);
     const short = mode === "media" && socialShortOnly;
+    const narrowed = q || socialChanceOnly || short;
     const keep = (r) => (!q || socialMatches(r, q)) && (!socialChanceOnly || !chances || r.chance) && (!short || socialShort(r));
     const parts = sources.map((source) => {
       const all = rows[source].filter(keep);
@@ -2215,7 +2229,7 @@ async function showSocial(id) {
       (sources.length > 1 ? `<h4 class="part">${SOCIAL_SOURCES[p.source]} <span class="muted">${fa(p.all.length)}</span>${
         p.all.length > p.shown.length ? ` <a href="#" data-source="${p.source}">همه</a>` : ""}</h4>` : "")
       + p.shown.map((r) => socialCard(r, now)).join("")).join("")
-      : `<div class="empty">${q || socialChanceOnly || short ? "با این جستجو و فیلتر چیزی در فهرست نیست." : emptyText(prefs, empty)}</div>`);
+      : `<div class="${emptyClass(narrowed || newsFocused(prefs) || sent)}">${narrowed ? "با این جستجو و فیلتر چیزی در فهرست نیست." : emptyText(prefs, empty)}</div>`);
   };
   document.getElementById("sq").oninput = (e) => { socialQuery = e.target.value; render(); };
   list.onclick = (e) => {
@@ -2269,7 +2283,7 @@ async function showSocialWords(id, prefs, list) {
             ${w.watch ? "" : `<button class="btn ghost small" type="button" data-watchword="${esc(w.text)}" title="سوژه‌هایی که این کلمه در تیترشان باشد برچسب می‌گیرند و هشدار می‌دهند">دنبال کن</button>`}</span></div>
         <div class="sub">پربازدیدترین پست</div><a href="${safeUrl(w.url)}" target="_blank" rel="noopener">${esc(w.title)}</a>
         <div class="angles"></div>
-      </article>`).join("") : `<div class="empty">${q ? "با این جستجو کلمه‌ای در فهرست نیست." : "در این چند ساعت کلمه‌ای ناگهان زیاد نشده است."}</div>`);
+      </article>`).join("") : `<div class="${emptyClass(q || res.data.words?.length)}">${q ? "با این جستجو کلمه‌ای در فهرست نیست." : "در این چند ساعت کلمه‌ای ناگهان زیاد نشده است."}</div>`);
   };
   document.getElementById("sq").oninput = (e) => { socialQuery = e.target.value; render(); };
   list.onclick = (e) => {
@@ -2312,7 +2326,7 @@ async function showSocialDay(id, prefs, list) {
     list.innerHTML = `<p class="muted">ده سوژه‌ای که ${esc(dayName)} بیشترین کانال‌ها گفتند، با ویدئو یا عکس و به صورت متن.
         ${day.media.length + day.plain.length ? `<button class="btn ghost small" type="button" data-copy="${esc(socialDigest(day, dayName))}" title="فهرست دیروز با لینک‌ها به صورت متن کپی می‌شود تا در گروه تحریریه بگذارید">کپی خلاصه دیروز</button>` : ""}</p>`
       + (parts.length ? parts.map((p) => `<h4 class="part">${p.name} <span class="muted">${fa(p.rows.length)}</span></h4>` + p.rows.map((r) => socialCard(r, now, true)).join("")).join("")
-        : `<div class="empty">${q ? "با این جستجو چیزی در فهرست نیست." : emptyText(prefs, "از دیروز پستی از کانال‌ها در دست نیست.")}</div>`)
+        : `<div class="${emptyClass(q || newsFocused(prefs) || res.data.media?.length || res.data.plain?.length)}">${q ? "با این جستجو چیزی در فهرست نیست." : emptyText(prefs, "از دیروز پستی از کانال‌ها در دست نیست.")}</div>`)
       // the ranking is of the whole day, whatever is searched for
       + ranking;
   };
@@ -2341,11 +2355,12 @@ async function showMedia(id) {
   const stories = newsPersonal(res.data.stories, prefs, true).map((s) => ({
     ...s, media: s.items.filter((i) => !i.telegram).map((i) => ({ ...i, kind: mediaKind(i) })).filter((i) => i.kind),
   }));
+  const filtered = newsFocused(prefs) || stories.length < (res.data.stories ?? []).length;
   if (mode === "chance") {
     const open = stories.filter((s) => s.sources >= MEDIA_CHANCE_SITES && !s.media.length);
     setExport("چندرسانه‌ای فرصت", STORY_HEADER, open.map((s) => storyRow(s)));
     list.innerHTML = `<p class="muted">سوژه‌هایی که دست‌کم ${fa(MEDIA_CHANCE_SITES)} سایت کار کرده‌اند و در تیترهایشان هنوز ویدئو، عکس، اینفوگرافیک یا صوتی نیست.</p>` +
-      (open.length ? open.map((s) => storyCard(s, now)).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت سوژه پرمنبعی بی‌چندرسانه‌ای نیست.")}</div>`);
+      (open.length ? open.map((s) => storyCard(s, now)).join("") : `<div class="${emptyClass(filtered)}">${emptyText(prefs, "در این چند ساعت سوژه پرمنبعی بی‌چندرسانه‌ای نیست.")}</div>`);
     return;
   }
   const made = stories.filter((s) => s.media.length).sort((a, b) => b.media.length - a.media.length || b.sources - a.sources);
@@ -2355,7 +2370,7 @@ async function showMedia(id) {
   const rows = (media) => `<ul class="list">${media.map((i) => `<li><span class="badge media">${MEDIA_KINDS[i.kind]}</span>
     <a href="${safeUrl(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="muted">${esc(i.source)} · ${ago(i.at, now)}</span></li>`).join("")}</ul>`;
   list.innerHTML = `<p class="muted">سوژه‌هایی که رسانه‌ها برایشان ویدئو، عکس، اینفوگرافیک یا صوت منتشر کرده‌اند (از روی تیتر و آدرس هر مطلب).</p>` +
-    (made.length ? made.map((s) => storyCard(s, now, { meta: badges(s.media), body: rows(s.media) })).join("") : `<div class="empty">${emptyText(prefs, "در این چند ساعت مطلب چندرسانه‌ای پیدا نشد.")}</div>`);
+    (made.length ? made.map((s) => storyCard(s, now, { meta: badges(s.media), body: rows(s.media) })).join("") : `<div class="${emptyClass(filtered)}">${emptyText(prefs, "در این چند ساعت مطلب چندرسانه‌ای پیدا نشد.")}</div>`);
 }
 
 // JetSEO writes a story itself (api/News/write) when the server can (state.writing) and a site told it: one
@@ -2443,7 +2458,7 @@ async function showWrites(id) {
         <span>${ago(d.at, res.data.now)}</span>${d.status === "done" ? `<span>${fa(d.credits)} اعتبار</span>
         <span class="acts"><button class="btn ghost small" type="button" data-draft-open aria-expanded="false">دیدن متن</button>${window.newsWordPress ? `<span data-wp>${wpButton(d.id)}</span>` : ""}</span>` : ""}</div>
       ${d.message ? `<p class="muted">${esc(d.message)}</p>` : ""}<div data-draft-out></div></article>`).join("")
-      : `<div class="empty">هنوز چیزی نوشته نشده است. روی یک سوژه «نوشتن با هوش مصنوعی» را بزنید.</div>`);
+      : `<div class="empty jetti-point">هنوز چیزی نوشته نشده است. روی یک سوژه «نوشتن با هوش مصنوعی» را بزنید.</div>`);
   if (!openDraft) return;
   await drawDraft(openDraft);
   // opened from the extension's «پیش‌نویس در وردپرس»: that was the click

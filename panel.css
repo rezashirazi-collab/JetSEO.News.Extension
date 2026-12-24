@@ -160,6 +160,20 @@ ul.list li.ours { list-style: "★ " }
 .btn.ghost { background: transparent; color: var(--brand); border: 1px solid var(--line); font-weight: 400 }
 .btn.ghost:hover { background: var(--brand-soft); border-color: var(--brand); filter: none }
 .empty { text-align: center; color: var(--muted); padding: 24px 8px }
+/* JetSEO's rocket: at the sign-in, the first question, a wait, an empty list and an error. One a page at most: none
+   beside a warning (.stale, a red #banner), inside a story's card, on a list a search or a filter emptied (panel.js
+   emptyClass) or on a plan's lock. */
+[class*="jetti-"]::before { content: ""; display: block; width: 104px; height: 104px; margin: 0 auto 8px; background: center / contain no-repeat }
+#banner.bad:not([hidden]) ~ main [class*="jetti-"]::before, .stale ~ [class*="jetti-"]::before, .card [class*="jetti-"]::before { display: none }
+.jetti-hello::before { background-image: url("mascot/hello.svg") }
+.jetti-think::before { background-image: url("mascot/think.svg") }
+.jetti-sad::before { background-image: url("mascot/sad.svg") }
+.jetti-sleep::before { background-image: url("mascot/sleep.svg") }
+.jetti-happy::before { background-image: url("mascot/happy.svg") }
+.jetti-search::before { background-image: url("mascot/search.svg") }
+.jetti-fly::before { background-image: url("mascot/fly.svg") }
+.jetti-point::before { background-image: url("mascot/point.svg") }
+.jetti-compare::before { background-image: url("mascot/compare.svg") }
 /* «کلمات پرجستجو»: phrase, kind, monthly searches */
 .kw { width: 100%; border-collapse: collapse }
 .kw th, .kw td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top }
