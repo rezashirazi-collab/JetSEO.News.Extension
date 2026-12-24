@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="jt-hello-title" stroke-linecap="round" stroke-linejoin="round">
+<title id="jt-hello-title">Jetti waves hello</title>
+<defs>
+<linearGradient id="jt-hello-shell" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="50%" stop-color="#FAFDFF"/><stop offset="100%" stop-color="#E2F1FF"/></linearGradient>
+<linearGradient id="jt-hello-frost" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#D5EEFF"/><stop offset="100%" stop-color="#ADCEF8"/></linearGradient>
+<linearGradient id="jt-hello-shield" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#344866"/><stop offset="50%" stop-color="#223250"/><stop offset="100%" stop-color="#17253F"/></linearGradient>
+<linearGradient id="jt-hello-iris" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#58B8FA"/><stop offset="50%" stop-color="#83DFFF"/><stop offset="100%" stop-color="#B2F5FF"/></linearGradient>
+<linearGradient id="jt-hello-orange" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FF9526"/><stop offset="50%" stop-color="#FF6904"/><stop offset="100%" stop-color="#FF4915"/></linearGradient>
+<linearGradient id="jt-hello-turbo" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#FF4912"/><stop offset="50%" stop-color="#FF7111"/><stop offset="100%" stop-color="#FFA621"/></linearGradient>
+<clipPath id="jt-hello-hull"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="#222F4B"/></clipPath>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.jt-hello-wave{transform-origin:44px 5px;animation:jt-hello-wave 4.6s ease-in-out 0s infinite}@keyframes jt-hello-wave{0%,6%,49%,100%{transform:rotate(0deg)}13%,29%{transform:rotate(10deg)}21%,37%{transform:rotate(-12deg)}}
+.jt-hello-burn{transform-origin:0px 51px;animation:jt-hello-burn 0.96s ease-in-out 0s infinite}@keyframes jt-hello-burn{24%{transform:scale(.96,.9)}47%{transform:scale(1.03,.98)}72%{transform:scale(.96,.86)}}
+.jt-hello-blink{transform-origin:0px -25px;animation:jt-hello-blink 4.7s ease-in-out 0s infinite}@keyframes jt-hello-blink{0%,90%,96%,100%{transform:scaleY(1)}93%{transform:scaleY(.065)}}
+.jt-hello-float{transform-origin:0px 0px;animation:jt-hello-float 3.2s ease-in-out 0s infinite}@keyframes jt-hello-float{50%{transform:translateY(-4px)}}
+}
+</style>
+<g class="jt-hello-float"><g transform="translate(115 128) rotate(10) scale(1.035)"><g class="jt-hello-burn"><path d="M-24 50Q-25 84-3 109Q0 112 3 109Q25 84 24 50Z" fill="url(#jt-hello-turbo)"/><path d="M-14 50Q-14 76-1 91Q0 92 1 91Q14 76 14 50Z" fill="#FFCE43"/><path d="M-6 53Q-6 68 0 74Q6 68 6 53Z" fill="#FFF397"/></g>
+<path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-hello-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/><g transform="scale(-1 1)"><path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-hello-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/></g>
+<path d="M-44-9Q-65-9-79 13C-87 28-74 34-65 26Q-55 17-43 15Z" fill="url(#jt-hello-orange)" stroke="#222F4B" stroke-width="5.5"/><g class="jt-hello-wave"><path d="M41-5C56-8 61-16 62-31C58-44 68-52 78-49C88-46 90-35 85-28Q79 10 44 16Z" fill="url(#jt-hello-orange)" stroke="#222F4B" stroke-width="5.7"/><path d="M69-39Q70-42 74-42" fill="none" stroke="#FFD17D" stroke-width="2.8"/><path d="M72-62Q92-61 97-42M79-75Q104-71 111-51" fill="none" stroke="#FF6600" stroke-width="5.5"/></g>
+<g clip-path="url(#jt-hello-hull)"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="url(#jt-hello-shell)"/><path d="M32-73C55-24 35 37 9 56L59 64V-66Z" fill="url(#jt-hello-frost)"/><path d="M-54-120H55V-59Q0-78-54-59Z" fill="url(#jt-hello-orange)"/><path d="M0-109C13-99 22-85 28-65.95Q41-63.58 54-59V-110Z" fill="#F2460E" opacity=".46"/><g transform="translate(-13.8 -86.5) rotate(-49)"><ellipse cx="0" cy="0" rx="11.15" ry="3.32" fill="#FFFFFF"/></g>
+</g>
+<path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="none" stroke="#222F4B" stroke-width="5.7"/><path d="M0-56C30-56 44-47 44-21C44 6 29 13 0 13C-29 13-44 6-44-21C-44-47-30-56 0-56Z" fill="url(#jt-hello-shield)"/><g class="jt-hello-blink"><g transform="translate(-19 -25)"><ellipse cx="0" cy="0" rx="12.8" ry="16.1" fill="url(#jt-hello-iris)"/><g transform="translate(2 -0.9)"><ellipse cx="0" cy="0" rx="8.3" ry="11.3" fill="#0C192E"/><ellipse cx="2.7" cy="-4.7" rx="3.48" ry="3.48" fill="#FFFFFF"/><ellipse cx="-3" cy="5.7" rx="1.36" ry="1.36" fill="#92DEFF"/></g>
+</g>
+<g transform="translate(19 -25)"><ellipse cx="0" cy="0" rx="12.8" ry="16.1" fill="url(#jt-hello-iris)"/><g transform="translate(2 -0.9)"><ellipse cx="0" cy="0" rx="8.3" ry="11.3" fill="#0C192E"/><ellipse cx="2.7" cy="-4.7" rx="3.48" ry="3.48" fill="#FFFFFF"/><ellipse cx="-3" cy="5.7" rx="1.36" ry="1.36" fill="#92DEFF"/></g>
+</g>
+</g>
+<ellipse cx="-31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-hello-orange)"/><ellipse cx="31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-hello-orange)"/><g transform="scale(.928 1)"><path d="M-13-9Q0-6 13-9Q15-9 14.4-6C10 12-10 12-14.4-6Q-15-9-13-9Z" fill="#FFFFFF"/><path d="M-10.6 2Q0-3.9 10.6 2C4.8 10.2-4.8 10.2-10.6 2Z" fill="url(#jt-hello-orange)"/></g>
+<g transform="translate(0 7) scale(.84)"><path d="M-21 34L-11 24Q-9 22-7 24L-1 30L8 21L5 18Q3 15 7 15L21 16Q23 16 23 18L22 32Q22 35 19 33L15 29L1 42Q-1 44-3 42L-10 35L-16 41Q-18 43-20 41L-23 38Q-24 36-21 34Z" fill="url(#jt-hello-orange)"/></g>
+</g>
+</g>
+
+</svg>

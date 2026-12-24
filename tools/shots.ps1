@@ -13,7 +13,7 @@ $edge = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 $work = Join-Path $env:TEMP "jetseo-news-shots"
 New-Item -ItemType Directory -Force $work | Out-Null
 Copy-Item "$root\api.js", "$root\lib.js", "$root\panel.js", "$root\panel.css" $work -Force
-Copy-Item "$root\icons", "$root\fonts" $work -Recurse -Force
+Copy-Item "$root\icons", "$root\fonts", "$root\mascot" $work -Recurse -Force
 $utf8 = New-Object Text.UTF8Encoding($false)
 [IO.File]::WriteAllText("$work\mock.js", [IO.File]::ReadAllText("$PSScriptRoot\mock.js").Replace("__VERSION__", $version), $utf8)
 $html = [IO.File]::ReadAllText("$root\panel.html").Replace('<script src="api.js">', '<script src="mock.js"></script><script src="api.js">')

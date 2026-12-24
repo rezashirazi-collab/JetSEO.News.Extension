@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="jt-sleep-title" stroke-linecap="round" stroke-linejoin="round">
+<title id="jt-sleep-title">Jetti takes a nap</title>
+<defs>
+<linearGradient id="jt-sleep-shell" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="50%" stop-color="#FAFDFF"/><stop offset="100%" stop-color="#E2F1FF"/></linearGradient>
+<linearGradient id="jt-sleep-frost" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#D5EEFF"/><stop offset="100%" stop-color="#ADCEF8"/></linearGradient>
+<linearGradient id="jt-sleep-shield" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#344866"/><stop offset="50%" stop-color="#223250"/><stop offset="100%" stop-color="#17253F"/></linearGradient>
+<linearGradient id="jt-sleep-iris" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#58B8FA"/><stop offset="50%" stop-color="#83DFFF"/><stop offset="100%" stop-color="#B2F5FF"/></linearGradient>
+<linearGradient id="jt-sleep-orange" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FF9526"/><stop offset="50%" stop-color="#FF6904"/><stop offset="100%" stop-color="#FF4915"/></linearGradient>
+<clipPath id="jt-sleep-hull"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="#222F4B"/></clipPath>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.jt-sleep-zzz1{transform-origin:0px 0px;animation:jt-sleep-zzz1 3.8s ease-in-out -0.8s infinite}@keyframes jt-sleep-zzz1{50%{transform:translate(2px,-6px)}}
+.jt-sleep-zzz2{transform-origin:0px 0px;animation:jt-sleep-zzz2 3.8s ease-in-out -1.6s infinite}@keyframes jt-sleep-zzz2{50%{transform:translate(2px,-6px)}}
+.jt-sleep-float{transform-origin:0px 0px;animation:jt-sleep-float 4.2s ease-in-out 0s infinite}@keyframes jt-sleep-float{50%{transform:translateY(4px)}}
+}
+</style>
+<g class="jt-sleep-float"><g transform="translate(111 146) rotate(-13) scale(1.03)"><path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-sleep-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/><g transform="scale(-1 1)"><path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-sleep-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/></g>
+<g clip-path="url(#jt-sleep-hull)"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="url(#jt-sleep-shell)"/><path d="M32-73C55-24 35 37 9 56L59 64V-66Z" fill="url(#jt-sleep-frost)"/><path d="M-54-120H55V-59Q0-78-54-59Z" fill="url(#jt-sleep-orange)"/><path d="M0-109C13-99 22-85 28-65.95Q41-63.58 54-59V-110Z" fill="#F2460E" opacity=".46"/><g transform="translate(-13.8 -86.5) rotate(-49)"><ellipse cx="0" cy="0" rx="11.15" ry="3.32" fill="#FFFFFF"/></g>
+</g>
+<path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="none" stroke="#222F4B" stroke-width="5.7"/><path d="M0-56C30-56 44-47 44-21C44 6 29 13 0 13C-29 13-44 6-44-21C-44-47-30-56 0-56Z" fill="url(#jt-sleep-shield)"/><path d="M-31-24Q-21-12-11-24M11-24Q21-12 31-24" fill="none" stroke="#83DCFF" stroke-width="5.6"/><ellipse cx="-31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-sleep-orange)"/><ellipse cx="31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-sleep-orange)"/><ellipse cx="0" cy="-0.8" rx="5.4" ry="6.2" fill="#FFFFFF"/><g transform="translate(0 7) scale(.84)"><path d="M-21 34L-11 24Q-9 22-7 24L-1 30L8 21L5 18Q3 15 7 15L21 16Q23 16 23 18L22 32Q22 35 19 33L15 29L1 42Q-1 44-3 42L-10 35L-16 41Q-18 43-20 41L-23 38Q-24 36-21 34Z" fill="url(#jt-sleep-orange)"/></g>
+</g>
+</g>
+<g transform="translate(177 82) scale(0.84) rotate(-5)"><g class="jt-sleep-zzz1"><path d="M-10-11H10L-10 11H10" fill="none" stroke="#222F4B" stroke-width="16"/><path d="M-10-11H10L-10 11H10" fill="none" stroke="url(#jt-sleep-iris)" stroke-width="7"/></g>
+</g>
+<g transform="translate(214 43) scale(1.13) rotate(-5)"><g class="jt-sleep-zzz2"><path d="M-10-11H10L-10 11H10" fill="none" stroke="#222F4B" stroke-width="16"/><path d="M-10-11H10L-10 11H10" fill="none" stroke="url(#jt-sleep-iris)" stroke-width="7"/></g>
+</g>
+
+</svg>

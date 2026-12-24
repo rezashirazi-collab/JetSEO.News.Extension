@@ -501,5 +501,16 @@ assert.ok(storyPrompt({ title: "Nvidia", sources: 2, items: [{ source: "Reuters"
     await all();
     assert.strictEqual(most, 7);
   }
+  // the rocket: a pose panel.js names without its rule or its file shows nothing and reports no error
+  {
+    const read = (file) => require("fs").readFileSync(require("path").join(__dirname, "..", file), "utf8");
+    const css = read("panel.css"), js = read("panel.js");
+    const poses = new Set([...js.matchAll(/jetti-(\w+)|emptyClass\([^`]*, "(\w+)"\)/g)].map((m) => m[1] ?? m[2]));
+    assert.ok(poses.size >= 9);
+    for (const pose of poses) {
+      assert.ok(css.includes(`.jetti-${pose}::before { background-image: url("mascot/${pose}.svg") }`), pose);
+      assert.ok(read(`mascot/${pose}.svg`).includes("<svg"), pose);
+    }
+  }
   console.log("ok");
 })().catch((error) => { console.error(error); process.exit(1); });

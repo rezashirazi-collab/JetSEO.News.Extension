@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="jt-compare-title" stroke-linecap="round" stroke-linejoin="round">
+<title id="jt-compare-title">Jetti compares two reports</title>
+<defs>
+<linearGradient id="jt-compare-shell" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="50%" stop-color="#FAFDFF"/><stop offset="100%" stop-color="#E2F1FF"/></linearGradient>
+<linearGradient id="jt-compare-frost" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#D5EEFF"/><stop offset="100%" stop-color="#ADCEF8"/></linearGradient>
+<linearGradient id="jt-compare-shield" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#344866"/><stop offset="50%" stop-color="#223250"/><stop offset="100%" stop-color="#17253F"/></linearGradient>
+<linearGradient id="jt-compare-iris" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#58B8FA"/><stop offset="50%" stop-color="#83DFFF"/><stop offset="100%" stop-color="#B2F5FF"/></linearGradient>
+<linearGradient id="jt-compare-orange" x1="0" x2="35%" y1="0" y2="100%"><stop offset="0%" stop-color="#FF9526"/><stop offset="50%" stop-color="#FF6904"/><stop offset="100%" stop-color="#FF4915"/></linearGradient>
+<linearGradient id="jt-compare-turbo" x1="0" x2="0" y1="0" y2="100%"><stop offset="0%" stop-color="#FF4912"/><stop offset="50%" stop-color="#FF7111"/><stop offset="100%" stop-color="#FFA621"/></linearGradient>
+<clipPath id="jt-compare-hull"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="#222F4B"/></clipPath>
+</defs>
+<style>
+@media (prefers-reduced-motion:no-preference){
+.jt-compare-weighL{transform-origin:0px 0px;animation:jt-compare-weighL 5s ease-in-out 0s infinite}@keyframes jt-compare-weighL{18%,42%{transform:translateY(-6px)}}
+.jt-compare-weighR{transform-origin:0px 0px;animation:jt-compare-weighR 5s ease-in-out 0s infinite}@keyframes jt-compare-weighR{63%,88%{transform:translateY(-6px)}}
+.jt-compare-burn{transform-origin:0px 51px;animation:jt-compare-burn 0.96s ease-in-out 0s infinite}@keyframes jt-compare-burn{24%{transform:scale(.96,.9)}47%{transform:scale(1.03,.98)}72%{transform:scale(.96,.86)}}
+.jt-compare-look{transform-origin:0px 0px;animation:jt-compare-look 5s ease-in-out 0s infinite}@keyframes jt-compare-look{18%,42%{transform:translateX(-3px)}65%,88%{transform:translateX(4px)}}
+.jt-compare-blink{transform-origin:0px -25px;animation:jt-compare-blink 4.7s ease-in-out 0s infinite}@keyframes jt-compare-blink{0%,90%,96%,100%{transform:scaleY(1)}93%{transform:scaleY(.065)}}
+.jt-compare-float{transform-origin:0px 0px;animation:jt-compare-float 3.2s ease-in-out 0s infinite}@keyframes jt-compare-float{50%{transform:translateY(-4px)}}
+}
+</style>
+<g class="jt-compare-float"><g transform="translate(128 128) rotate(0) scale(0.885)"><g class="jt-compare-burn"><path d="M-24 50Q-25 84-3 109Q0 112 3 109Q25 84 24 50Z" fill="url(#jt-compare-turbo)"/><path d="M-14 50Q-14 76-1 91Q0 92 1 91Q14 76 14 50Z" fill="#FFCE43"/><path d="M-6 53Q-6 68 0 74Q6 68 6 53Z" fill="#FFF397"/></g>
+<path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-compare-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/><g transform="scale(-1 1)"><path d="M39 1C66 10 80 33 78 64Q78 70 73 66Q56 51 32 49Z" fill="url(#jt-compare-orange)" stroke="#222F4B" stroke-width="5.8"/><path d="M54 15Q56 30 48 49L39 47L49 11Z" fill="#E84A14"/></g>
+<path d="M40 6Q68 24 98 2" fill="none" stroke="#222F4B" stroke-width="25"/><path d="M40 6Q68 24 98 2" fill="none" stroke="url(#jt-compare-orange)" stroke-width="14.4"/><g transform="scale(-1 1)"><path d="M40 6Q68 24 98 2" fill="none" stroke="#222F4B" stroke-width="25"/><path d="M40 6Q68 24 98 2" fill="none" stroke="url(#jt-compare-orange)" stroke-width="14.4"/></g>
+<g clip-path="url(#jt-compare-hull)"><path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="url(#jt-compare-shell)"/><path d="M32-73C55-24 35 37 9 56L59 64V-66Z" fill="url(#jt-compare-frost)"/><path d="M-54-120H55V-59Q0-78-54-59Z" fill="url(#jt-compare-orange)"/><path d="M0-109C13-99 22-85 28-65.95Q41-63.58 54-59V-110Z" fill="#F2460E" opacity=".46"/><g transform="translate(-13.8 -86.5) rotate(-49)"><ellipse cx="0" cy="0" rx="11.15" ry="3.32" fill="#FFFFFF"/></g>
+</g>
+<path d="M-5-104Q0-107.4 5-104C51-72 63-8 43 44Q40 51 33 52C13 57-13 57-33 52Q-40 51-43 44C-63-8-51-72-5-104Z" fill="none" stroke="#222F4B" stroke-width="5.7"/><path d="M0-56C30-56 44-47 44-21C44 6 29 13 0 13C-29 13-44 6-44-21C-44-47-30-56 0-56Z" fill="url(#jt-compare-shield)"/><g class="jt-compare-blink"><g transform="translate(-19 -25)"><ellipse cx="0" cy="0" rx="12.8" ry="16.1" fill="url(#jt-compare-iris)"/><g transform="translate(-1 -1)"><g class="jt-compare-look"><ellipse cx="0" cy="0" rx="8.3" ry="11.3" fill="#0C192E"/><ellipse cx="2.7" cy="-4.7" rx="3.48" ry="3.48" fill="#FFFFFF"/><ellipse cx="-3" cy="5.7" rx="1.36" ry="1.36" fill="#92DEFF"/></g>
+</g>
+</g>
+<g transform="translate(19 -25)"><ellipse cx="0" cy="0" rx="12.8" ry="16.1" fill="url(#jt-compare-iris)"/><g transform="translate(-1 -1)"><g class="jt-compare-look"><ellipse cx="0" cy="0" rx="8.3" ry="11.3" fill="#0C192E"/><ellipse cx="2.7" cy="-4.7" rx="3.48" ry="3.48" fill="#FFFFFF"/><ellipse cx="-3" cy="5.7" rx="1.36" ry="1.36" fill="#92DEFF"/></g>
+</g>
+</g>
+</g>
+<ellipse cx="-31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-compare-orange)"/><ellipse cx="31" cy="-6" rx="5.9" ry="5.9" fill="url(#jt-compare-orange)"/><path d="M-10-3Q0 8 10-3" fill="none" stroke="#FFFFFF" stroke-width="4.8"/><g transform="translate(0 7) scale(.84)"><path d="M-21 34L-11 24Q-9 22-7 24L-1 30L8 21L5 18Q3 15 7 15L21 16Q23 16 23 18L22 32Q22 35 19 33L15 29L1 42Q-1 44-3 42L-10 35L-16 41Q-18 43-20 41L-23 38Q-24 36-21 34Z" fill="url(#jt-compare-orange)"/></g>
+<g class="jt-compare-weighL"><g transform="translate(-98 -24) rotate(-9)"><rect x="-25" y="-33" width="50" height="66" rx="6" fill="#FFFFFF" stroke="#222F4B" stroke-width="5.6"/><path d="M-14-20H12" fill="none" stroke="#FF6600" stroke-width="6"/><path d="M-14-10H4" fill="none" stroke="#B7CBE2" stroke-width="4"/><rect x="-16" y="9" width="8" height="8" rx="2.8" fill="#FFCB58"/><rect x="-4" y="-3" width="8" height="20" rx="2.8" fill="#FF9336"/><rect x="8" y="5" width="8" height="12" rx="2.8" fill="#FF6600"/><path d="M-10 30Q0 41 10 30Q11 21 0 21Q-11 21-10 30" fill="url(#jt-compare-orange)" stroke="#222F4B" stroke-width="4.6"/></g>
+</g>
+<g class="jt-compare-weighR"><g transform="translate(98 -24) rotate(9)"><rect x="-25" y="-33" width="50" height="66" rx="6" fill="#FFFFFF" stroke="#222F4B" stroke-width="5.6"/><path d="M-14-20H12" fill="none" stroke="#4CACF1" stroke-width="6"/><path d="M-14-10H4" fill="none" stroke="#B7CBE2" stroke-width="4"/><rect x="-16" y="4" width="8" height="13" rx="2.8" fill="#A2E8FF"/><rect x="-4" y="9" width="8" height="8" rx="2.8" fill="#72C4FA"/><rect x="8" y="-3" width="8" height="20" rx="2.8" fill="#458EF1"/><path d="M-10 30Q0 41 10 30Q11 21 0 21Q-11 21-10 30" fill="url(#jt-compare-orange)" stroke="#222F4B" stroke-width="4.6"/></g>
+</g>
+</g>
+</g>
+
+</svg>
