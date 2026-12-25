@@ -2387,11 +2387,13 @@ const promptButton = (s, kind) =>
 function writeBox(card, b) {
   const open = card.querySelector(".write-box");
   if (open) return open.remove();
-  const { maxCredits, left } = state.writing;
+  const { maxCredits, left, quotaLeft, quota } = state.writing;
   const payer = state.access.role === "owner" ? "حساب شما" : `حساب ${esc(state.access.ownerName || "صاحب اشتراک")}`;
   const short = left != null && left < maxCredits;
   card.querySelector(".angles").insertAdjacentHTML("beforebegin", `<div class="write-box">
-    <p>جت‌سئو متن منابع این خبر را می‌خواند و تیتر، لید و متن تازه می‌نویسد. <b>حداکثر ${fa(maxCredits)} اعتبار</b> از ${payer} کم می‌شود، به اندازه کلمه‌هایی که نوشته شود؛ اگر نوشته نشد، چیزی کم نمی‌شود.</p>
+    <p>جت‌سئو متن منابع این خبر را می‌خواند و تیتر، لید و متن تازه می‌نویسد. ${quotaLeft > 0
+      ? `این خبر از سهمیه ماهانه تیم است: <b>${fa(quotaLeft)} خبر از ${fa(quota)}</b> مانده است و اعتباری کم نمی‌شود. اگر همکارانتان سهمیه را پیش از شما تمام کنند، حداکثر ${fa(maxCredits)} اعتبار از ${payer} کم می‌شود.`
+      : `${quotaLeft === 0 ? "سهمیه خبر این ماه تیم تمام شده است. " : ""}<b>حداکثر ${fa(maxCredits)} اعتبار</b> از ${payer} کم می‌شود، به اندازه کلمه‌هایی که نوشته شود؛ اگر نوشته نشد، چیزی کم نمی‌شود.`}</p>
     <p class="muted host-only">اگر در «تنظیمات» لحن برند سایت را ساخته باشید، متن با همان لحن نوشته می‌شود.</p>
     ${left == null ? "" : `<p class="muted">از سقف این ماه شما ${fa(left)} اعتبار مانده است${short ? "؛ برای یک خبر کافی نیست. صاحب اشتراک می‌تواند سقف را در پنل بیشتر کند" : ""}.</p>`}
     <div class="actions"><button class="btn small" type="button" data-write-start data-story="${b.dataset.write}" data-kind="${b.dataset.kind}" ${short ? "disabled" : ""}>جت‌سئو بنویسد</button>
@@ -2455,7 +2457,7 @@ async function showWrites(id) {
     + (drafts.length ? drafts.map((d) => `<article class="card" data-draft="${esc(d.id)}">
       <h3 dir="auto">${esc(d.story)}</h3>
       <div class="meta"><span class="badge${d.status === "done" ? " ok" : d.status === "failed" ? " late" : " new"}">${DRAFT_STATUS[d.status] ?? ""}</span>
-        <span>${ago(d.at, res.data.now)}</span>${d.status === "done" ? `<span>${fa(d.credits)} اعتبار</span>
+        <span>${ago(d.at, res.data.now)}</span>${d.status === "done" ? `<span>${d.fromQuota ? "از سهمیه ماهانه" : `${fa(d.credits)} اعتبار`}</span>
         <span class="acts"><button class="btn ghost small" type="button" data-draft-open aria-expanded="false">دیدن متن</button>${window.newsWordPress ? `<span data-wp>${wpButton(d.id)}</span>` : ""}</span>` : ""}</div>
       ${d.message ? `<p class="muted">${esc(d.message)}</p>` : ""}<div data-draft-out></div></article>`).join("")
       : `<div class="empty jetti-point">هنوز چیزی نوشته نشده است. روی یک سوژه «نوشتن با هوش مصنوعی» را بزنید.</div>`);
@@ -2494,6 +2496,7 @@ async function followDraft(id) {
   if (followed === id) followed = null;
   if (!ended()) return;
   if (state?.writing?.left != null) state.writing.left = Math.max(0, state.writing.left - d.credits);
+  if (state?.writing && d.fromQuota && d.status === "done") state.writing.quotaLeft = Math.max(0, state.writing.quotaLeft - 1);
   const made = d.status === "done" && window.newsWordPress && await toWordPress(id);
   if (tab === "writes") return show("writes");
   if (made) return toast("خبر شما نوشته شد و در وردپرس پیش‌نویس است.");
@@ -2777,13 +2780,13 @@ async function showVoice(card) {
       <button class="btn ghost small" type="button" id="voice-file">فایل md</button></div>`;
   card.hidden = false;
   const [text, note, build, words, file] = ["text", "note", "build", "words", "file"].map((id) => document.getElementById(`voice-${id}`));
-  const { maxCredits, left } = state.writing;
+  const { maxCredits, left, quotaLeft } = state.writing;
   const short = left != null && left < maxCredits;
   // what a run costs stays in sight beside why the last one failed
   const hint = () => {
     if (v.running) return "جت‌سئو نوشته‌های سایت را می‌خواند؛ یکی دو دقیقه طول می‌کشد و می‌توانید این صفحه را ببندید.";
     if (!v.can) return "لحن برند را دبیر یا مدیر سایت تغییر می‌دهد.";
-    const cost = `هر ساختن حداکثر ${fa(maxCredits)} اعتبار از حساب صاحب اشتراک کم می‌کند${short ? `، و از سقف این ماه شما ${fa(left)} اعتبار مانده است` : ""}.`;
+    const cost = quotaLeft > 0 ? `هر ساختن یکی از خبرهای سهمیه ماهانه تیم را کم می‌کند (${fa(quotaLeft)} مانده است)؛ اگر سهمیه تمام شده باشد، حداکثر ${fa(maxCredits)} اعتبار.` : `هر ساختن حداکثر ${fa(maxCredits)} اعتبار از حساب صاحب اشتراک کم می‌کند${short ? `، و از سقف این ماه شما ${fa(left)} اعتبار مانده است` : ""}.`;
     return [v.error, cost, "تغییر خودتان رایگان است و همان لحظه ذخیره می‌شود؛ متن خالی یعنی لحن خبری معمولی."].filter(Boolean).join(" ");
   };
   const draw = () => {
